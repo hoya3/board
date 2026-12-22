@@ -1,0 +1,164 @@
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+
+from board.core.models import Comment, Post, PostSummary
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    author TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT,
+    deleted_at TEXT
+);
+CREATE TABLE IF NOT EXISTS comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    post_id INTEGER NOT NULL REFERENCES posts(id),
+    body TEXT NOT NULL,
+    author TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id);
+"""
+
+
+def now_utc() -> str:
+    return datetime.now(UTC).isoformat(timespec="microseconds")
+
+
+def escape_like(text: str) -> str:
+    return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+class Repository:
+    """SQL만 담당한다. 연결은 호출마다 새로 열고 닫는다."""
+
+    def __init__(self, db_path: str | Path) -> None:
+        self.db_path = Path(db_path)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with self._connect() as conn:
+            conn.executescript(SCHEMA)
+
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.row_factory = sqlite3.Row
+            conn.execute("PRAGMA foreign_keys = ON")
+            yield conn
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    # --- posts ---
+
+    def list_posts(
+        self, query: str | None, limit: int, offset: int
+    ) -> tuple[list[PostSummary], int]:
+        where = "p.deleted_at IS NULL"
+        params: list[object] = []
+        if query:
+            pattern = f"%{escape_like(query)}%"
+            where += " AND (p.title LIKE ? ESCAPE '\\' OR p.body LIKE ? ESCAPE '\\')"
+            params += [pattern, pattern]
+        with self._connect() as conn:
+            total = conn.execute(
+                f"SELECT COUNT(*) FROM posts p WHERE {where}", params
+            ).fetchone()[0]
+            rows = conn.execute(
+                f"""
+                SELECT p.id, p.title, p.author, p.created_at,
+                       (SELECT COUNT(*) FROM comments c
+                         WHERE c.post_id = p.id AND c.deleted_at IS NULL) AS comment_count
+                  FROM posts p
+                 WHERE {where}
+                 ORDER BY p.created_at DESC, p.id DESC
+                 LIMIT ? OFFSET ?
+                """,
+                [*params, limit, offset],
+            ).fetchall()
+        return [PostSummary(**dict(r)) for r in rows], total
+
+    def get_post(self, post_id: int) -> Post | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT id, title, body, author, created_at, updated_at"
+                "  FROM posts WHERE id = ? AND deleted_at IS NULL",
+                (post_id,),
+            ).fetchone()
+        return Post(**dict(row)) if row else None
+
+    def insert_post(self, title: str, body: str, author: str) -> int:
+        with self._connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO posts (title, body, author, created_at) VALUES (?, ?, ?, ?)",
+                (title, body, author, now_utc()),
+            )
+            return int(cur.lastrowid)
+
+    def update_post(self, post_id: int, title: str | None, body: str | None) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE posts SET title = COALESCE(?, title), body = COALESCE(?, body),"
+                "       updated_at = ?"
+                " WHERE id = ? AND deleted_at IS NULL",
+                (title, body, now_utc(), post_id),
+            )
+
+    def soft_delete_post(self, post_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE posts SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+                (now_utc(), post_id),
+            )
+
+    # --- comments ---
+
+    def list_comments(self, post_id: int, limit: int) -> tuple[list[Comment], int]:
+        with self._connect() as conn:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM comments WHERE post_id = ? AND deleted_at IS NULL",
+                (post_id,),
+            ).fetchone()[0]
+            rows = conn.execute(
+                "SELECT id, post_id, body, author, created_at FROM comments"
+                " WHERE post_id = ? AND deleted_at IS NULL"
+                " ORDER BY created_at ASC, id ASC LIMIT ?",
+                (post_id, limit),
+            ).fetchall()
+        return [Comment(**dict(r)) for r in rows], total
+
+    def get_comment(self, comment_id: int) -> Comment | None:
+        """삭제되지 않은 글에 달린, 삭제되지 않은 댓글만 돌려준다."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT c.id, c.post_id, c.body, c.author, c.created_at"
+                "  FROM comments c JOIN posts p ON p.id = c.post_id"
+                " WHERE c.id = ? AND c.deleted_at IS NULL AND p.deleted_at IS NULL",
+                (comment_id,),
+            ).fetchone()
+        return Comment(**dict(row)) if row else None
+
+    def insert_comment(self, post_id: int, body: str, author: str) -> int:
+        with self._connect() as conn:
+            cur = conn.execute(
+                "INSERT INTO comments (post_id, body, author, created_at) VALUES (?, ?, ?, ?)",
+                (post_id, body, author, now_utc()),
+            )
+            return int(cur.lastrowid)
+
+    def soft_delete_comment(self, comment_id: int) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE comments SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
+                (now_utc(), comment_id),
+            )

@@ -1,0 +1,138 @@
+import os
+from collections.abc import Mapping
+from pathlib import Path
+
+from board.core.errors import Forbidden, Invalid, NotFound
+from board.core.models import Comment, Deleted, Post, PostDetail, PostList
+from board.core.repository import Repository
+
+TITLE_MAX = 100
+POST_BODY_MAX = 10000
+COMMENT_BODY_MAX = 1000
+AUTHOR_MAX = 20
+PAGE_SIZE_MAX = 50
+COMMENTS_IN_DETAIL = 100
+
+DEFAULT_DB = Path.home() / ".local" / "share" / "board" / "board.db"
+
+
+def _clean(field: str, label: str, value: str, max_len: int) -> str:
+    text = value.strip()
+    if not 1 <= len(text) <= max_len:
+        raise Invalid(field, f"{label}은 1~{max_len}자여야 합니다(현재 {len(text)}자).")
+    return text
+
+
+class BoardService:
+    """검증, 권한, 업무 규칙을 담당한다."""
+
+    def __init__(self, repo: Repository, user: str | None) -> None:
+        self.repo = repo
+        self.user = user
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> "BoardService":
+        env = os.environ if env is None else env
+        db_path = env.get("BOARD_DB") or DEFAULT_DB
+        return cls(Repository(Path(db_path).expanduser()), env.get("BOARD_USER"))
+
+    # --- 내부 규칙 ---
+
+    def _require_user(self) -> str:
+        user = (self.user or "").strip()
+        if not user:
+            raise Forbidden("no_user", "BOARD_USER 환경변수가 없어 쓰기 작업을 할 수 없습니다.")
+        if len(user) > AUTHOR_MAX:
+            raise Forbidden(
+                "invalid_user",
+                f"BOARD_USER는 1~{AUTHOR_MAX}자여야 합니다(현재 {len(user)}자).",
+            )
+        return user
+
+    def _existing_post(self, post_id: int) -> Post:
+        post = self.repo.get_post(post_id)
+        if post is None:
+            raise NotFound("post", post_id)
+        return post
+
+    def _own_post(self, post_id: int, user: str, action: str) -> Post:
+        post = self._existing_post(post_id)
+        if post.author != user:
+            raise Forbidden(
+                "not_owner",
+                f"{post_id}번 글은 {post.author}님의 글이라 {action}할 수 없습니다.",
+                kind="post",
+                id=post_id,
+                owner=post.author,
+            )
+        return post
+
+    # --- 조회 ---
+
+    def list_posts(self, query: str | None = None, page: int = 1, size: int = 20) -> PostList:
+        if page < 1:
+            raise Invalid("page", f"page는 1 이상이어야 합니다(현재 {page}).")
+        if not 1 <= size <= PAGE_SIZE_MAX:
+            raise Invalid("size", f"size는 1~{PAGE_SIZE_MAX}여야 합니다(현재 {size}).")
+        q = (query or "").strip() or None
+        items, total = self.repo.list_posts(q, limit=size, offset=(page - 1) * size)
+        return PostList(items=items, page=page, size=size, total=total)
+
+    def get_post(self, post_id: int) -> PostDetail:
+        post = self._existing_post(post_id)
+        comments, count = self.repo.list_comments(post_id, COMMENTS_IN_DETAIL)
+        return PostDetail(**post.model_dump(), comments=comments, comment_count=count)
+
+    # --- 쓰기 ---
+
+    def create_post(self, title: str, body: str) -> Post:
+        user = self._require_user()
+        title = _clean("title", "제목", title, TITLE_MAX)
+        body = _clean("body", "본문", body, POST_BODY_MAX)
+        post_id = self.repo.insert_post(title, body, user)
+        return self._existing_post(post_id)
+
+    def update_post(
+        self, post_id: int, title: str | None = None, body: str | None = None
+    ) -> Post:
+        user = self._require_user()
+        if title is None and body is None:
+            raise Invalid("title,body", "수정할 제목이나 본문이 없습니다.")
+        if title is not None:
+            title = _clean("title", "제목", title, TITLE_MAX)
+        if body is not None:
+            body = _clean("body", "본문", body, POST_BODY_MAX)
+        self._own_post(post_id, user, "수정")
+        self.repo.update_post(post_id, title, body)
+        return self._existing_post(post_id)
+
+    def delete_post(self, post_id: int) -> Deleted:
+        user = self._require_user()
+        self._own_post(post_id, user, "삭제")
+        self.repo.soft_delete_post(post_id)
+        return Deleted(id=post_id)
+
+    def add_comment(self, post_id: int, body: str) -> Comment:
+        user = self._require_user()
+        body = _clean("body", "댓글", body, COMMENT_BODY_MAX)
+        self._existing_post(post_id)
+        comment_id = self.repo.insert_comment(post_id, body, user)
+        comment = self.repo.get_comment(comment_id)
+        assert comment is not None
+        return comment
+
+    def delete_comment(self, comment_id: int) -> Deleted:
+        user = self._require_user()
+        comment = self.repo.get_comment(comment_id)
+        if comment is None:
+            raise NotFound("comment", comment_id)
+        if comment.author != user:
+            raise Forbidden(
+                "not_owner",
+                f"{comment_id}번 댓글은 {comment.author}님의 댓글이라 삭제할 수 없습니다.",
+                kind="comment",
+                id=comment_id,
+                owner=comment.author,
+            )
+        self.repo.soft_delete_comment(comment_id)
+        return Deleted(id=comment_id)
