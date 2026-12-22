@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 화면은 모두 Compose(Material 3)가 그린다. 이 테마는 창 배경만 정한다. -->
+    <style name="Theme.Board" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
