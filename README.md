@@ -47,7 +47,6 @@ claude plugin install board@board-marketplace --config board_user=<이름>
 
 설치 확인: `/mcp`에서 `plugin:board:board`가 `connected`이면 됩니다.
 
-> 이 저장소는 현재 private입니다. 설치하는 사람이 저장소 접근 권한과 git 인증(예: `gh auth login`)을 갖고 있어야 합니다.
 > 클론한 폴더에서 설치하려면 `hoya3/board` 대신 로컬 경로를 넣습니다. 예: `C:\경로\board`, `/절대/경로/board`
 
 ## 사용 예
