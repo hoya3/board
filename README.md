@@ -2,6 +2,7 @@
 
 Claude Code에서 자연어로 웹 서비스를 소개하고, 둘러보고, 댓글을 다는 게시판입니다.
 MCP 서버(도구 7개)와 사용법 skill을 **Claude Code 플러그인 하나**로 묶었습니다.
+터미널에서 바로 쓰는 [CLI](#cli)도 있습니다. 둘은 같은 DB를 씁니다.
 
 ```
 나  > 내 서비스 소개해줘. 이름은 할 일 관리 앱이고 마감일 알림을 지원해
@@ -86,6 +87,53 @@ skill을 직접 부르려면 `/board:board`.
 | `board_user` | `BOARD_USER` | 작성자 이름(1~20자). 없으면 조회만 되고 쓰기는 거부 | 없음(필수) |
 | — | `BOARD_DB` | SQLite 파일 경로. 폴더가 없으면 만듦 | `~/.local/share/board/board.db` |
 
+## CLI
+
+Claude 없이 터미널에서 같은 게시판을 씁니다. 플러그인(MCP 서버)과 같은 DB(`BOARD_DB`)를 읽고 씁니다.
+
+설치(PowerShell·WSL 공통, [uv](https://docs.astral.sh/uv/) 필요). `board`와 `board-mcp` 명령이 PATH에 생깁니다.
+
+```bash
+uv tool install git+https://github.com/hoya3/board
+```
+
+설치 없이 한 번만 실행하려면 `uvx --from git+https://github.com/hoya3/board board list`처럼 씁니다.
+
+작성자 이름은 환경변수로 정합니다. 없으면 조회만 됩니다.
+
+```powershell
+$env:BOARD_USER = "<이름>"          # PowerShell
+```
+
+```bash
+export BOARD_USER="<이름>"          # WSL(bash)
+```
+
+| 명령 | 하는 일 |
+|---|---|
+| `board list [-q 검색어] [--page N] [--size N]` | 목록(최신순), 서비스 이름·설명 검색 |
+| `board show <글 번호>` | 설명, 링크, 댓글까지 보기 |
+| `board create --title … --description … --github … --demo … --deploy …` | 소개 글 올리기(모두 필수) |
+| `board update <글 번호> [--title …] [--description …] [--github …] [--demo …] [--deploy …]` | 본인 글 일부 수정 |
+| `board delete <글 번호> [--yes]` | 본인 글 삭제(확인을 물음) |
+| `board comment <글 번호> "<내용>"` | 댓글 달기 |
+| `board delete-comment <댓글 번호> [--yes]` | 본인 댓글 삭제 |
+
+- 명령 앞에 `--json`을 붙이면 JSON으로 출력합니다. 예: `board --json list`
+- 성공하면 종료 코드 0, 게시판 오류는 1(메시지는 stderr), 잘못된 인자는 2입니다.
+
+```
+> board list
+번호  서비스 이름    저자       작성일(UTC)       댓글
+2     AI 일정 비서   demo-user  2026-12-22 01:08  0
+1     할 일 관리 앱  demo-user  2026-12-22 01:08  1
+
+1/1쪽 · 전체 2개
+
+> board list --size 99
+오류: size는 1~50여야 합니다(현재 99). --size를 1~50 사이로 다시 조회하세요.
+```
+
 ## 플러그인 없이 쓰기
 
 MCP 서버만 직접 등록할 수도 있습니다(PowerShell 예시, WSL은 `/절대/경로/board`).
@@ -103,7 +151,8 @@ claude mcp add --env BOARD_USER=<이름> --transport stdio board -- uv run --dir
 git clone https://github.com/hoya3/board.git
 cd board
 uv sync
-uv run pytest                        # 85개 테스트
+uv run pytest                        # 100개 테스트
+uv run board --help                  # CLI
 claude plugin validate . --strict    # 플러그인 manifest 검증
 claude --plugin-dir .                # 설치 없이 한 세션만 시험 (board_user 설정 불가 → 서버 미연결)
 ```
@@ -122,10 +171,12 @@ src/board/
     repository.py    SQL만 담당 (호출마다 연결을 열고 닫음)
     service.py       검증, 권한, 업무 규칙
   mcp_server.py      도구 정의와 한국어 오류 변환
+  cli.py             CLI 명령과 출력 형식
 tests/
   test_service.py    core 테스트
   test_mcp.py        Client(mcp) 메모리 내 테스트
   test_stdio.py      board-mcp를 stdio로 띄우는 통합 테스트
+  test_cli.py        CLI 명령·출력·오류 테스트
 docs/tools.md        도구 명세
 ```
 

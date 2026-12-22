@@ -13,6 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
+board = "board.cli:main"
 board-mcp = "board.mcp_server:main"
 
 [build-system]
