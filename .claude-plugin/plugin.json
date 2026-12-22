@@ -27,7 +27,7 @@
       "args": [
         "run",
         "--directory",
-        "${CLAUDE_PLUGIN_ROOT}",
+        "${CLAUDE_PLUGIN_ROOT}/backend",
         "board-mcp"
       ],
       "env": {

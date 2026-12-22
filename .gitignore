@@ -4,3 +4,10 @@ __pycache__/
 .pytest_cache/
 *.db
 .claude/worktrees/
+node_modules/
+web/dist/
+app/.gradle/
+app/build/
+app/**/build/
+app/local.properties
+app/.kotlin/
