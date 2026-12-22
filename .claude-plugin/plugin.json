@@ -1,0 +1,26 @@
+{
+  "name": "board",
+  "version": "0.1.0",
+  "description": "웹 서비스 소개 게시판. GitHub 링크, 데모 영상, 저자, 배포 링크, 설명을 갖춘 소개 글을 쓰고 찾고 고치고 지우는 MCP 서버와 사용법 skill.",
+  "author": {
+    "name": "hogeun-yun"
+  },
+  "keywords": ["board", "mcp", "showcase", "web-service"],
+  "userConfig": {
+    "board_user": {
+      "type": "string",
+      "title": "작성자 이름 (BOARD_USER)",
+      "description": "글과 댓글의 저자로 기록되는 이름(1~20자). 비워 두면 조회만 되고 쓰기는 거부됩니다.",
+      "required": true
+    }
+  },
+  "mcpServers": {
+    "board": {
+      "command": "uv",
+      "args": ["run", "--directory", "${CLAUDE_PLUGIN_ROOT}", "board-mcp"],
+      "env": {
+        "BOARD_USER": "${user_config.board_user}"
+      }
+    }
+  }
+}

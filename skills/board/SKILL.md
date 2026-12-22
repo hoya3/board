@@ -19,13 +19,18 @@ description: 웹 서비스 소개 게시판(board MCP) 사용법. 사용자가 �
 
 ## 0. 준비 확인
 
-`mcp__board__*` 도구(list_posts, get_post, create_post, update_post, delete_post, add_comment, delete_comment)가 보이지 않고 도구 검색(ToolSearch)으로도 찾을 수 없으면 서버가 등록되지 않은 것이다. 사용자에게 아래 명령을 안내하고, 등록 후 Claude Code를 다시 시작하라고 말한다. 직접 등록하지 않는다.
+board 도구 7개(list_posts, get_post, create_post, update_post, delete_post, add_comment, delete_comment)를 쓴다. 플러그인으로 설치했으면 도구 이름은 `mcp__plugin_board_board__<도구>`, `claude mcp add`로 직접 등록했으면 `mcp__board__<도구>` 형태다. 바로 보이지 않으면 도구 검색(ToolSearch)으로 `board`를 찾는다.
 
-```powershell
-claude mcp add --env BOARD_USER=<이름> --transport stdio board -- uv run --directory <board 저장소 절대경로> board-mcp
+찾을 수 없으면 board 플러그인이 설치되지 않은 것이다. 사용자에게 아래를 안내하고 직접 설치하지 않는다. 서버 실행에는 [uv](https://docs.astral.sh/uv/)가 필요하다.
+
+```
+/plugin marketplace add <board 저장소 경로 또는 owner/repo>
+/plugin install board@board-marketplace
+/plugin configure board        ← 작성자 이름(board_user) 입력
+/reload-plugins
 ```
 
-등록 확인: `claude mcp get board` → `Status: ✔ Connected`
+쓰기 도구가 "BOARD_USER 환경변수가 없어" 또는 "BOARD_USER는 1~20자여야" 오류를 내면 작성자 이름이 설정되지 않은 것이다. `/plugin configure board`로 `board_user`를 넣으라고 안내한다.
 
 ## 1. 서비스 소개 글 올리기 (create_post)
 
@@ -79,7 +84,7 @@ claude mcp add --env BOARD_USER=<이름> --transport stdio board -- uv run --dir
 
 | 오류 문구에 있는 말 | 할 일 |
 |---|---|
-| "BOARD_USER 환경변수가 없어" | 조회는 된다. 쓰기는 사용자에게 `--env BOARD_USER=<이름>`으로 다시 등록하라고 안내 |
+| "BOARD_USER 환경변수가 없어" / "BOARD_USER는 1~20자여야" | 조회는 된다. 쓰기는 `/plugin configure board`로 작성자 이름을 넣으라고 안내 (직접 등록한 경우 `--env BOARD_USER=<이름>`으로 다시 등록) |
 | "N번 글이 없습니다" | `list_posts`로 번호를 다시 찾는다 |
 | "~님의 글이라 수정/삭제할 수 없습니다" | 본인 글이 아님을 알리고 댓글을 제안 |
 | "GitHub 링크는 github.com 주소여야" | 사용자에게 올바른 저장소 주소를 묻는다 |

@@ -1,0 +1,14 @@
+{
+  "name": "board-marketplace",
+  "description": "웹 서비스 소개 게시판 플러그인 배포용 마켓플레이스",
+  "owner": {
+    "name": "hogeun-yun"
+  },
+  "plugins": [
+    {
+      "name": "board",
+      "source": "./",
+      "description": "웹 서비스 소개 게시판 MCP 서버와 사용법 skill"
+    }
+  ]
+}
