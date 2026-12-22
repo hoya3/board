@@ -116,8 +116,6 @@ uv run board create --title … --description … --github … --demo … --depl
 
 CLI는 로컬 모드로만 동작합니다(로컬 DB를 직접 씀). 명령 목록은 `uv run board --help`로 봅니다. 설치해서 쓰려면 `uv tool install "git+https://github.com/hoya3/board#subdirectory=backend"`를 실행합니다.
 
-`uv run board web`은 이전에 만든 표준 라이브러리 기반 로컬 웹 화면입니다. 로그인 없이 127.0.0.1 전용으로 동작하며, React 웹이 이를 대체합니다.
-
 ## 설정 (환경변수)
 
 | 환경변수 | 쓰는 곳 | 기본값 | 설명 |
@@ -154,7 +152,6 @@ backend/                 Python 백엔드 (uv)
     client.py            API 클라이언트 (MCP의 API 모드)
     mcp_server.py        MCP 도구 정의와 오류 변환 (board-mcp)
     cli.py               CLI (board)
-    web.py               이전 로컬 웹 화면 (board web)
   tests/
 web/                     React 웹 (Vite + TypeScript)
 app/                     Android 앱 (Kotlin + Compose, Gradle)

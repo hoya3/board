@@ -166,10 +166,6 @@ def build_parser() -> argparse.ArgumentParser:
     token.add_argument("--api", default="http://127.0.0.1:8000", help="API 서버 주소(기본 http://127.0.0.1:8000)")
     token.add_argument("--username", required=True, help="아이디")
 
-    web = sub.add_parser("web", help="로컬 웹 화면 띄우기(127.0.0.1)")
-    web.add_argument("--port", type=int, default=8765, help="포트(기본 8765, 0이면 빈 포트)")
-    web.add_argument("--open", action="store_true", help="브라우저로 바로 열기")
-
     return p
 
 
@@ -256,10 +252,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "token":
         return issue_token(args.api, args.username)
-    if args.command == "web":
-        from board.web import serve
-
-        return serve(port=args.port, open_browser=args.open)
     try:
         result = run(args, BoardService.from_env())
     except BoardError as e:
