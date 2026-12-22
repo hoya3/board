@@ -70,6 +70,7 @@
     <li><a href="#scope">목표와 범위</a></li>
     <li><a href="#result">구현 결과</a></li>
     <li><a href="#plugin">플러그인 구성과 설치</a></li>
+    <li><a href="#cli">CLI</a></li>
     <li><a href="#verify">검증 결과</a></li>
     <li><a href="#decisions">설계 결정과 지시서와 다르게 한 점</a></li>
     <li><a href="#limits">한계와 남은 일</a></li>
@@ -82,14 +83,14 @@
   <p class="lead">웹 서비스 소개 게시판을 Claude Code 플러그인 하나로 완성했고, GitHub에서 설치해 자연어 시나리오 10개를 모두 통과했습니다. 배포는 범위에서 뺐습니다.</p>
   <div class="cards">
     <div class="card"><div class="num">7</div><div class="lbl">MCP 도구</div></div>
-    <div class="card"><div class="num">85</div><div class="lbl">자동 테스트 통과</div></div>
+    <div class="card"><div class="num">100</div><div class="lbl">자동 테스트 통과</div></div>
     <div class="card"><div class="num">10 / 10</div><div class="lbl">자연어 시나리오 통과</div></div>
-    <div class="card"><div class="num">2줄</div><div class="lbl">설치 명령</div></div>
+    <div class="card"><div class="num">2가지</div><div class="lbl">사용 방법 (플러그인 · CLI)</div></div>
   </div>
   <ul>
     <li><strong>무엇:</strong> 글 하나가 웹 서비스 하나를 소개하는 게시판입니다. 서비스 이름, 설명, GitHub 링크, 데모 영상, 배포 링크, 저자가 모두 필수입니다.</li>
-    <li><strong>어떻게:</strong> uv 기반 Python MCP 서버(도구 7개)와 사용법 skill을 플러그인으로 묶었습니다. 데이터는 로컬 SQLite에 저장합니다.</li>
-    <li><strong>검증:</strong> 자동 테스트 85개 통과, <code>claude plugin validate --strict</code> 통과. GitHub 설치 후 자연어 시나리오 10개 통과.</li>
+    <li><strong>어떻게:</strong> uv 기반 Python MCP 서버(도구 7개)와 사용법 skill을 플러그인으로 묶었습니다. 같은 core 위에 터미널용 CLI(<code>board</code>)도 만들었습니다. 데이터는 로컬 SQLite에 저장합니다.</li>
+    <li><strong>검증:</strong> 자동 테스트 100개 통과, <code>claude plugin validate --strict</code> 통과. GitHub 설치 후 자연어 시나리오 10개 통과.</li>
     <li><strong>저장소:</strong> <a href="https://github.com/hoya3/board">hoya3/board</a> (public), <code>master</code> 브랜치.</li>
   </ul>
 </section>
@@ -105,6 +106,7 @@
       <tr><td>skill과 MCP를 한 번에 받게 연계 (플러그인)</td><td>추가 요구</td><td class="pass">완료</td></tr>
       <tr><td>소개 글 필수 항목: 깃허브 링크, 데모 영상, 저자, 배포 링크, 설명</td><td>추가 요구</td><td class="pass">완료</td></tr>
       <tr><td>Git 커밋과 GitHub push</td><td>추가 요구</td><td class="pass">완료 (public)</td></tr>
+      <tr><td>CLI 버전 (같은 core 재사용)</td><td>추가 요구</td><td class="pass">완료</td></tr>
       <tr><td>배포</td><td>추가 요구</td><td>이번 범위에서 제외</td></tr>
     </tbody>
   </table>
@@ -219,9 +221,55 @@ claude plugin install board@board-marketplace --config board_user=&lt;이름&gt;
   </ul>
 </section>
 
+<section id="cli">
+  <h2>CLI</h2>
+  <p>Claude 없이 터미널에서 같은 게시판을 쓰는 <code>board</code> 명령입니다. core를 그대로 다시 써서 MCP 서버와 같은 DB, 같은 검증·권한 규칙으로 동작합니다. 새 의존성 없이 표준 라이브러리 <code>argparse</code>로 만들었습니다.</p>
+  <table>
+    <thead><tr><th>CLI 명령</th><th>대응하는 MCP 도구</th><th>하는 일</th></tr></thead>
+    <tbody>
+      <tr><td><code>board list [-q 검색어] [--page N] [--size N]</code></td><td><code>list_posts</code></td><td>목록(최신순)과 검색</td></tr>
+      <tr><td><code>board show &lt;글 번호&gt;</code></td><td><code>get_post</code></td><td>설명, 링크, 댓글까지 보기</td></tr>
+      <tr><td><code>board create --title … --description … --github … --demo … --deploy …</code></td><td><code>create_post</code></td><td>소개 글 올리기(모두 필수)</td></tr>
+      <tr><td><code>board update &lt;글 번호&gt; [--title …] …</code></td><td><code>update_post</code></td><td>본인 글 일부 수정</td></tr>
+      <tr><td><code>board delete &lt;글 번호&gt; [--yes]</code></td><td><code>delete_post</code></td><td>본인 글 삭제(확인을 물음)</td></tr>
+      <tr><td><code>board comment &lt;글 번호&gt; "&lt;내용&gt;"</code></td><td><code>add_comment</code></td><td>댓글 달기</td></tr>
+      <tr><td><code>board delete-comment &lt;댓글 번호&gt; [--yes]</code></td><td><code>delete_comment</code></td><td>본인 댓글 삭제</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>설치:</strong> <code>uv tool install git+https://github.com/hoya3/board</code>. 설치 없이 한 번만 쓰려면 <code>uvx --from git+https://github.com/hoya3/board board list</code>.</li>
+    <li><strong>작성자:</strong> MCP와 같이 환경변수 <code>BOARD_USER</code>로만 받습니다. 없으면 조회만 됩니다.</li>
+    <li><strong>출력:</strong> 기본은 한글 폭을 맞춘 표, <code>--json</code>을 붙이면 JSON입니다.</li>
+    <li><strong>오류:</strong> stderr에 "원인 + 다음 행동"을 쓰고 종료 코드 1을 돌려줍니다. 잘못된 인자는 2입니다.</li>
+  </ul>
+  <p>PowerShell에서 실제로 실행한 화면입니다.</p>
+  <pre><code>&gt; board list
+번호  서비스 이름    저자       작성일(UTC)       댓글
+2     AI 일정 비서   demo-user  2026-12-22 01:08  0
+1     할 일 관리 앱  demo-user  2026-12-22 01:08  1
+
+1/1쪽 · 전체 2개
+
+&gt; board show 1
+[1] 할 일 관리 앱
+저자     demo-user
+작성일   2026-12-22 01:08 UTC
+GitHub   https://github.com/me/todo
+데모     https://youtu.be/abc
+배포     https://todo.example.com
+
+마감일 알림을 지원하는 할 일 관리 서비스
+
+댓글 1개
+  #1 demo-user · 2026-12-22 01:08  멋지네요
+
+&gt; board list --size 99
+오류: size는 1~50여야 합니다(현재 99). --size를 1~50 사이로 다시 조회하세요.</code></pre>
+</section>
+
 <section id="verify">
   <h2>검증 결과</h2>
-  <p>자동 테스트 85개가 모두 통과했고, GitHub에서 설치한 플러그인으로 돌린 자연어 시나리오 10개도 모두 기대대로 동작했습니다. 시험은 2026-12-22에 했고, 끝난 뒤 설치와 데모 데이터는 지웠습니다.</p>
+  <p>자동 테스트 100개가 모두 통과했고, GitHub에서 설치한 플러그인으로 돌린 자연어 시나리오 10개도 모두 기대대로 동작했습니다. 시험은 2026-12-22에 했고, 끝난 뒤 설치와 데모 데이터는 지웠습니다.</p>
 
   <h3>자동 테스트 (<code>uv run pytest</code>)</h3>
   <table>
@@ -230,6 +278,7 @@ claude plugin install board@board-marketplace --config board_user=&lt;이름&gt;
       <tr><td><code>test_service.py</code></td><td>59</td><td>CRUD, 길이 경계값, 링크 검증 15가지, 없는 글, 남의 글·댓글, 삭제된 글, "공지"와 <code>100%</code> 검색, 페이지 경계, 기존 DB 변환</td></tr>
       <tr><td><code>test_mcp.py</code></td><td>24</td><td>도구 7개와 표시, 필수 인자, <code>BOARD_USER</code> 없을 때 쓰기 거부, 남의 글 거부, 한국어 오류 문구, 프롬프트 인젝션</td></tr>
       <tr><td><code>test_stdio.py</code></td><td>1</td><td>실제 <code>board-mcp</code>를 stdio로 띄워 글 작성과 검색</td></tr>
+      <tr><td><code>test_cli.py</code></td><td>15</td><td>CLI 명령 흐름, 검색, 오류 문구와 종료 코드, <code>BOARD_USER</code> 없음, 남의 글 거부, 삭제 확인 취소, 인젝션 문구 출력</td></tr>
       <tr><td><code>test_smoke.py</code></td><td>1</td><td>MCP SDK v2 import</td></tr>
     </tbody>
   </table>
@@ -311,6 +360,8 @@ claude plugin install board@board-marketplace --config board_user=&lt;이름&gt;
   <table>
     <thead><tr><th>시각</th><th>커밋</th><th>내용</th></tr></thead>
     <tbody>
+      <tr><td>10:09</td><td><code>9e525c8</code></td><td>CLI(<code>board</code>) 추가</td></tr>
+      <tr><td>10:04</td><td><code>8673ccd</code></td><td>결과보고서 웹 페이지(GitHub Pages)</td></tr>
       <tr><td>10:00</td><td><code>02cc5bc</code></td><td>README에서 private 안내 삭제 (public 전환 후)</td></tr>
       <tr><td>09:50</td><td><code>874e639</code></td><td>MIT 라이선스 추가, 패키지 정보에서 이메일 제거</td></tr>
       <tr><td>09:35</td><td><code>9a0a857</code></td><td>GitHub용 README 재작성</td></tr>
@@ -333,7 +384,8 @@ claude plugin install board@board-marketplace --config board_user=&lt;이름&gt;
 skills/board/SKILL.md           플랫폼 사용법 skill
 src/board/core/                 게시판 로직 (MCP 무관)
 src/board/mcp_server.py         MCP 도구 정의와 오류 변환
-tests/                          자동 테스트 85개
+src/board/cli.py                CLI 명령과 출력 형식
+tests/                          자동 테스트 100개
 docs/tools.md                   도구 명세
 docs/index.html                 이 결과보고서 (GitHub Pages)</code></pre>
   <h3>링크</h3>
