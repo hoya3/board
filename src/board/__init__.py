@@ -1,2 +1,1 @@
-def main() -> None:
-    print("Hello from board!")
+"""MCP 게시판."""
