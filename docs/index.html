@@ -67,6 +67,7 @@
 <nav class="toc" aria-label="목차">
   <ol>
     <li><a href="#summary">요약</a></li>
+    <li><a href="#split">프론트·백엔드 분리 (웹 · 앱 · API · MCP)</a></li>
     <li><a href="#scope">목표와 범위</a></li>
     <li><a href="#result">구현 결과</a></li>
     <li><a href="#plugin">플러그인 구성과 설치</a></li>
@@ -81,18 +82,104 @@
 
 <section id="summary">
   <h2>요약</h2>
-  <p class="lead">웹 서비스 소개 게시판을 Claude Code 플러그인 하나로 완성했고, GitHub에서 설치해 자연어 시나리오 10개를 모두 통과했습니다. 배포는 범위에서 뺐습니다.</p>
+  <p class="lead">웹 서비스 소개 게시판을 백엔드(FastAPI + 로그인)와 프론트(React 웹, Android 앱)로 나눴고, Claude Code 플러그인(MCP)도 같은 API를 쓰게 했습니다. 처음 만든 플러그인은 GitHub에서 설치해 자연어 시나리오 10개를 통과했습니다. 공개 배포는 아직 범위 밖입니다.</p>
   <div class="cards">
     <div class="card"><div class="num">7</div><div class="lbl">MCP 도구</div></div>
-    <div class="card"><div class="num">111</div><div class="lbl">자동 테스트 통과</div></div>
+    <div class="card"><div class="num">127</div><div class="lbl">백엔드 자동 테스트 통과</div></div>
     <div class="card"><div class="num">10 / 10</div><div class="lbl">자연어 시나리오 통과</div></div>
-    <div class="card"><div class="num">3가지</div><div class="lbl">사용 방법 (플러그인 · CLI · 웹 화면)</div></div>
+    <div class="card"><div class="num">4가지</div><div class="lbl">클라이언트 (웹 · 앱 · MCP · CLI)</div></div>
   </div>
   <ul>
     <li><strong>무엇:</strong> 글 하나가 웹 서비스 하나를 소개하는 게시판입니다. 서비스 이름, 설명, GitHub 링크, 데모 영상, 배포 링크, 저자가 모두 필수입니다.</li>
-    <li><strong>어떻게:</strong> uv 기반 Python MCP 서버(도구 7개)와 사용법 skill을 플러그인으로 묶었습니다. 같은 core 위에 터미널용 CLI(<code>board</code>)와 브라우저용 로컬 웹 화면(<code>board web</code>)도 만들었습니다. 데이터는 로컬 SQLite에 저장합니다.</li>
-    <li><strong>검증:</strong> 자동 테스트 111개 통과, <code>claude plugin validate --strict</code> 통과. GitHub 설치 후 자연어 시나리오 10개 통과.</li>
+    <li><strong>어떻게:</strong> 게시판 규칙(core) 위에 REST API(<code>board-api</code>)를 올리고, React 웹·Android 앱·MCP 서버가 모두 이 API를 씁니다. MCP는 API 주소가 없으면 예전처럼 로컬 DB를 직접 씁니다. 데이터는 SQLite에 저장합니다.</li>
+    <li><strong>검증:</strong> 백엔드 테스트 127개 통과, React <code>npm run build</code>(타입 검사) 통과, Android <code>gradlew assembleDebug</code> 통과. 웹은 브라우저로, 앱은 Orca Android 에뮬레이터로 가입부터 삭제까지 직접 조작해 확인했습니다.</li>
     <li><strong>저장소:</strong> <a href="https://github.com/hoya3/board">hoya3/board</a> (public), <code>master</code> 브랜치.</li>
+  </ul>
+</section>
+
+<section id="split">
+  <h2>프론트·백엔드 분리 (웹 · 앱 · API · MCP)</h2>
+  <p>하나의 게시판 규칙(core)을 API 서버 뒤에 두고, 웹·앱·MCP가 모두 같은 API를 쓰도록 바꿨습니다. 로그인이 생겨서 글쓴이가 실제 계정으로 확인되고, 남의 글 보호가 이름이 아니라 토큰 기준으로 동작합니다.</p>
+  <pre><code> 웹 (React, web/)      Android 앱 (app/)      Claude Code (MCP 플러그인)
+        └──────── HTTP + JSON ──┴───── BOARD_API_URL ─────┘
+                                │
+                  board-api (FastAPI, backend/)
+                                │
+              core: auth · service · repository  ◀── CLI (board)
+                                │
+                         SQLite (BOARD_DB)</code></pre>
+  <table>
+    <thead><tr><th>부분</th><th>폴더</th><th>기술</th><th>확인</th></tr></thead>
+    <tbody>
+      <tr><td>백엔드 API</td><td><code>backend/</code></td><td>Python 3.13, FastAPI, uvicorn, SQLite, scrypt 비밀번호 해시</td><td class="pass">테스트 127개</td></tr>
+      <tr><td>웹</td><td><code>web/</code></td><td>React 19, Vite 8, TypeScript (라우터·UI 라이브러리 없음)</td><td class="pass">빌드·브라우저 조작</td></tr>
+      <tr><td>Android 앱</td><td><code>app/</code></td><td>Kotlin, Jetpack Compose(BOM 2026.09.00), AGP 9.5.3, Gradle 9.9.4, minSdk 26 / targetSdk 37</td><td class="pass">빌드·에뮬레이터 조작</td></tr>
+      <tr><td>MCP 플러그인</td><td><code>backend/</code>, <code>.claude-plugin/</code></td><td>MCP Python SDK v2. API 모드와 로컬 모드</td><td class="pass">두 모드 테스트</td></tr>
+    </tbody>
+  </table>
+
+  <h3>API 설계</h3>
+  <p>전체 명세는 <a href="https://github.com/hoya3/board/blob/master/docs/api.md">docs/api.md</a>에 있고, 서버를 켜면 <code>/docs</code>에서 OpenAPI 문서로도 볼 수 있습니다.</p>
+  <table>
+    <thead><tr><th>메서드</th><th>경로</th><th>로그인</th><th>설명</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/api/auth/register</code>, <code>/api/auth/login</code></td><td></td><td>가입·로그인 → <code>{user, token}</code></td></tr>
+      <tr><td>POST · GET</td><td><code>/api/auth/logout</code>, <code>/api/me</code></td><td>필요</td><td>토큰 폐기, 토큰 주인 확인</td></tr>
+      <tr><td>GET</td><td><code>/api/posts?q=&amp;page=&amp;size=</code>, <code>/api/posts/{id}</code></td><td></td><td>목록·검색, 상세와 댓글</td></tr>
+      <tr><td>POST · PATCH · DELETE</td><td><code>/api/posts</code>, <code>/api/posts/{id}</code></td><td>필요 / 본인</td><td>글 쓰기·일부 수정·삭제</td></tr>
+      <tr><td>POST · DELETE</td><td><code>/api/posts/{id}/comments</code>, <code>/api/comments/{id}</code></td><td>필요 / 본인</td><td>댓글 달기·삭제</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>인증:</strong> <code>Authorization: Bearer &lt;토큰&gt;</code> 방식입니다. 비밀번호는 scrypt 해시로, 토큰은 SHA-256 해시로만 저장합니다. 로그인에 실패하면 아이디가 틀렸는지 비밀번호가 틀렸는지 구분하지 않고 같은 문구를 보여 줍니다.</li>
+    <li><strong>오류 형식:</strong> 모든 오류는 <code>{"error": {code, message, hint, field, …}}</code> 한 가지 모양입니다.
+      <ul>
+        <li><code>message</code>: 사용자에게 보여 줄 원인</li>
+        <li><code>hint</code>: API를 쓰는 개발자·에이전트를 위한 다음 행동</li>
+        <li><code>reason</code>, <code>kind</code>, <code>id</code>, <code>owner</code>: MCP 클라이언트가 core 오류를 그대로 다시 만드는 데 쓰는 정보</li>
+      </ul>
+    </li>
+    <li><strong>CORS:</strong> Vite 개발 서버 주소만 허용합니다. 빌드한 웹은 <code>board-api</code>가 <code>/</code>에서 직접 제공하므로 같은 출처입니다.</li>
+  </ul>
+
+  <h3>MCP 설계</h3>
+  <p>전체 설계는 <a href="https://github.com/hoya3/board/blob/master/docs/mcp.md">docs/mcp.md</a>에 있습니다. 도구 7개는 그대로 두고, 데이터를 어디서 가져오는지만 두 가지 중에서 고르게 했습니다.</p>
+  <table>
+    <thead><tr><th></th><th>API 모드</th><th>로컬 모드</th></tr></thead>
+    <tbody>
+      <tr><td>켜는 법</td><td>플러그인 설정 <code>board_api_url</code> + <code>board_token</code></td><td><code>board_user</code>만</td></tr>
+      <tr><td>저자</td><td>토큰 주인(로그인한 계정)</td><td>이름(본인 확인 없음)</td></tr>
+      <tr><td>데이터</td><td>웹·앱과 같은 게시판</td><td>이 PC의 DB</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li><strong>오류 문구 통일:</strong> API 모드의 클라이언트(<code>board/client.py</code>)는 API 오류를 core 오류로 다시 만듭니다. 그래서 두 모드에서 모델이 받는 오류 문구가 같습니다. API 서버가 꺼졌거나 토큰이 없을 때만 따로 안내합니다.</li>
+    <li><strong>로그인 도구 없음:</strong> 비밀번호가 대화를 거치지 않도록 로그인 도구는 만들지 않았습니다. 토큰은 터미널에서 <code>uv run board token --username &lt;아이디&gt;</code>로 받고(비밀번호는 화면에 보이지 않게 입력), 플러그인 설정의 <code>board_token</code>에 넣습니다. 이 값은 <code>sensitive</code>로 저장됩니다.</li>
+  </ul>
+
+  <h3>웹 (React)</h3>
+  <figure><img src="images/react-list.png" alt="React 웹 목록 화면: 소개된 서비스 3개, 검색창, 로그인 상태" loading="lazy"><figcaption>목록 · 검색어와 쪽 번호가 주소(<code>#/?q=…&amp;page=…</code>)에 남습니다.</figcaption></figure>
+  <figure><img src="images/react-detail.png" alt="React 웹 상세 화면: 링크 버튼 3개, 설명, 수정·삭제, 댓글 2개와 작성자 표시" loading="lazy"><figcaption>상세 · 본인 글에만 수정·삭제, 본인 댓글에만 삭제가 보입니다. 주소를 직접 쳐서 남의 글을 고치려 해도 API가 403으로 막습니다.</figcaption></figure>
+  <figure><img src="images/react-form-error.png" alt="React 웹 글쓰기: GitHub 링크 칸 아래에 github.com 주소여야 한다는 오류" loading="lazy"><figcaption>글쓰기 · 서버 오류의 <code>field</code>를 보고 해당 칸 아래에 문구를 보여 주고, 입력값은 남깁니다.</figcaption></figure>
+  <ul>
+    <li><strong>신뢰할 수 없는 데이터:</strong> <code>dangerouslySetInnerHTML</code>를 쓰지 않습니다. 링크는 http/https만 걸고, <code>rel="noopener noreferrer"</code>를 붙여 새 탭에서 엽니다.</li>
+    <li><strong>토큰 만료 처리:</strong> 쓰기 요청이 401이면 토큰을 지우고 로그인 화면으로 보냅니다. 로그인한 뒤에는 원래 화면으로 돌아옵니다.</li>
+    <li><strong>브라우저 확인:</strong> 가입, 잘못된 링크 오류, 글쓰기, 검색, 댓글 추가·삭제, 수정, 두 번째 사용자로 버튼이 숨는지, <code>&lt;script&gt;</code> 제목, 401 처리, 페이지 넘기기(23개 → 20+3), 390px 화면을 직접 해 봤습니다.</li>
+  </ul>
+  <figure style="max-width:360px"><img src="images/react-mobile.png" alt="React 웹 모바일 폭(390px) 목록 화면" loading="lazy"><figcaption>모바일 폭(390px) · 가로 스크롤 없음</figcaption></figure>
+
+  <h3>Android 앱 (Orca 에뮬레이터)</h3>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px">
+    <figure><img src="images/app-list.png" alt="앱 목록 화면" loading="lazy"><figcaption>목록·검색</figcaption></figure>
+    <figure><img src="images/app-detail.png" alt="앱 상세 화면: 수정·삭제, 링크 버튼, 댓글" loading="lazy"><figcaption>상세·댓글</figcaption></figure>
+    <figure><img src="images/app-form-error.png" alt="앱 글쓰기 화면의 GitHub 링크 오류" loading="lazy"><figcaption>글쓰기 오류</figcaption></figure>
+    <figure><img src="images/app-login.png" alt="앱 로그인 화면" loading="lazy"><figcaption>로그인</figcaption></figure>
+  </div>
+  <ul>
+    <li><strong>의존성 최소화:</strong> 네트워크는 Android 기본 <code>HttpURLConnection</code>과 <code>org.json</code>으로 처리해서 Retrofit·OkHttp가 없습니다. 의존성은 Compose, activity, lifecycle, coroutines뿐입니다.</li>
+    <li><strong>API 주소:</strong> 에뮬레이터에서 PC는 <code>http://10.0.2.2:8000</code>입니다. 평문 HTTP는 이 주소와 localhost에만 허용했습니다.</li>
+    <li><strong>Android 17 권한:</strong> Android 17(API 37)부터 10.0.2.2 같은 사설망 주소에 연결하려면 <code>ACCESS_LOCAL_NETWORK</code> 런타임 권한이 필요해서, 첫 실행 때 이 권한을 요청합니다. 처음에는 이 권한이 없어 연결이 시간 초과로 실패했고, 그 원인을 찾아 넣은 것입니다.</li>
+    <li><strong>에뮬레이터 확인:</strong> Orca 에뮬레이터 명령(<code>orca emulator attach/install/launch/tap/type</code>)으로 직접 했습니다. 가입, 잘못된 링크 오류, 글쓰기, 검색, 상세, 댓글 추가·삭제, 수정, 로그아웃, 두 번째 사용자로 버튼이 숨는지, 토큰 폐기 후 401 처리, 본인 글 삭제, "더 보기"(23개)를 확인했습니다.</li>
   </ul>
 </section>
 
@@ -324,17 +411,19 @@ board web --open             # 브라우저로 http://127.0.0.1:8765/ 를 엶</c
 
 <section id="verify">
   <h2>검증 결과</h2>
-  <p>자동 테스트 111개가 모두 통과했고, GitHub에서 설치한 플러그인으로 돌린 자연어 시나리오 10개도 모두 기대대로 동작했습니다. 시험은 2026-12-22에 했고, 끝난 뒤 설치와 데모 데이터는 지웠습니다.</p>
+  <p>자동 테스트 127개가 모두 통과했고, GitHub에서 설치한 플러그인으로 돌린 자연어 시나리오 10개도 모두 기대대로 동작했습니다. 시험은 2026-12-22에 했고, 끝난 뒤 설치와 데모 데이터는 지웠습니다.</p>
 
   <h3>자동 테스트 (<code>uv run pytest</code>)</h3>
   <table>
     <thead><tr><th>파일</th><th>수</th><th>확인한 것</th></tr></thead>
     <tbody>
+      <tr><td><code>test_api.py</code></td><td>11</td><td>가입·로그인·로그아웃, 아이디 규칙, 로그인 실패 문구 동일, 비밀번호·토큰 해시 저장, 글·댓글 CRUD, 로그인 없는 쓰기 거부, 남의 글·댓글 403, 오류 형식, 인젝션 문구, OpenAPI, CORS</td></tr>
+      <tr><td><code>test_mcp_api.py</code></td><td>4</td><td>실제 API 서버를 띄우고 MCP API 모드로 쓰기·읽기, 토큰 없음 안내, 남의 글 거부 문구, 서버 꺼짐 안내</td></tr>
       <tr><td><code>test_service.py</code></td><td>59</td><td>CRUD, 길이 경계값, 링크 검증 15가지, 없는 글, 남의 글·댓글, 삭제된 글, "공지"와 <code>100%</code> 검색, 페이지 경계, 기존 DB 변환</td></tr>
       <tr><td><code>test_mcp.py</code></td><td>24</td><td>도구 7개와 표시, 필수 인자, <code>BOARD_USER</code> 없을 때 쓰기 거부, 남의 글 거부, 한국어 오류 문구, 프롬프트 인젝션</td></tr>
       <tr><td><code>test_stdio.py</code></td><td>1</td><td>실제 <code>board-mcp</code>를 stdio로 띄워 글 작성과 검색</td></tr>
       <tr><td><code>test_web.py</code></td><td>11</td><td>실제 서버를 띄워 글쓰기·수정·댓글·삭제 흐름, HTML 이스케이프, CSRF 토큰, Host 검사, 보안 헤더, 남의 글 거부, 읽기 전용</td></tr>
-      <tr><td><code>test_cli.py</code></td><td>15</td><td>CLI 명령 흐름, 검색, 오류 문구와 종료 코드, <code>BOARD_USER</code> 없음, 남의 글 거부, 삭제 확인 취소, 인젝션 문구 출력</td></tr>
+      <tr><td><code>test_cli.py</code></td><td>16</td><td>CLI 명령 흐름, 검색, 오류 문구와 종료 코드, <code>BOARD_USER</code> 없음, 남의 글 거부, 삭제 확인 취소, 인젝션 문구 출력</td></tr>
       <tr><td><code>test_smoke.py</code></td><td>1</td><td>MCP SDK v2 import</td></tr>
     </tbody>
   </table>
@@ -391,18 +480,20 @@ board web --open             # 브라우저로 http://127.0.0.1:8765/ 를 엶</c
 
 <section id="limits">
   <h2>한계와 남은 일</h2>
-  <p>가장 큰 한계는 사용자 인증이 없다는 점입니다. 지금은 한 사람이 자기 PC에서 쓰는 용도이고, 여러 사람이 함께 쓰는 서비스로 내놓으려면 인증과 배포가 먼저 필요합니다.</p>
+  <p>로그인은 생겼지만, API는 기본적으로 내 PC(<code>127.0.0.1</code>) 전용입니다. 인터넷에 공개하려면 HTTPS, 토큰 만료, 로그인 시도 횟수 제한, 배포가 먼저 필요합니다.</p>
   <h3>한계</h3>
   <ul>
-    <li><strong>본인 확인 없음:</strong> <code>BOARD_USER</code>(<code>board_user</code>)는 본인 확인 수단이 아니므로, 공유 서버로 쓰려면 인증이 필요합니다. 설정값만 바꾸면 다른 사람 이름으로 쓸 수 있습니다.</li>
-    <li><strong>데이터는 로컬에만:</strong> 각자의 PC에 있는 SQLite 파일에 저장되므로, 다른 사람이 올린 소개 글은 보이지 않습니다.</li>
+    <li><strong>로컬 모드는 본인 확인 없음:</strong> MCP 로컬 모드와 CLI의 <code>BOARD_USER</code>는 본인 확인 수단이 아닙니다. 여러 사람이 쓰는 데이터에는 API 모드(로그인 토큰)를 쓰세요.</li>
+    <li><strong>토큰:</strong> 만료 시간과 로그인 시도 제한이 없습니다. 비밀번호 변경·탈퇴 기능도 없습니다.</li>
+    <li><strong>데이터는 API 서버가 있는 PC에만:</strong> 서버를 공개 배포하지 않았으므로, 다른 사람과 같은 게시판을 쓰려면 배포가 필요합니다.</li>
     <li><strong>모델이 속는 경우:</strong> 남의 글 수정·삭제는 서버가 막지만, 글 속 지시문에 속아 본인 글을 지우는 것까지 서버가 구분하지는 못합니다.</li>
     <li><strong>기능 한계:</strong> 링크가 실제로 열리는지 확인하지 않습니다. 댓글은 최대 100개까지만 보이고, 삭제 취소 도구는 없습니다.</li>
-    <li><strong>없는 기능:</strong> 공유용 웹 서비스(배포), HTTP API, 로그인, 첨부파일, 좋아요. 웹 화면은 내 PC 전용입니다.</li>
+    <li><strong>없는 기능:</strong> 공개 배포, 첨부파일, 좋아요, 앱 다크 테마 화면 확인. 이전 로컬 웹 화면(<code>board web</code>)은 React 웹으로 대체되어 남아만 있습니다.</li>
   </ul>
   <h3>남은 일</h3>
   <ul class="tasks">
-    <li>배포: 공유 서버(HTTP)와 인증 설계</li>
+    <li>배포: HTTPS, 토큰 만료·재발급, 로그인 시도 제한을 넣고 API 서버 공개</li>
+    <li>앱 API 주소를 설정에서 바꿀 수 있게 하기(지금은 에뮬레이터용 <code>10.0.2.2</code> 고정)</li>
     <li>한 줄 설치(<code>/plugin install board --marketplace hoya3/board</code>) 확인 후 README 반영</li>
     <li>플러그인 아이콘 PNG(512~2048px 정사각형) 추가</li>
     <li>공식 플러그인 디렉터리 제출 (저장소는 2026-12-22 public 전환, MIT 라이선스 추가 완료)</li>
@@ -416,6 +507,14 @@ board web --open             # 브라우저로 http://127.0.0.1:8765/ 를 엶</c
   <table>
     <thead><tr><th>시각</th><th>커밋</th><th>내용</th></tr></thead>
     <tbody>
+      <tr><td>11:38</td><td><code>3911dd4</code></td><td>Android 앱(Kotlin + Compose)</td></tr>
+      <tr><td>11:37</td><td><code>4d1efab</code></td><td><code>board token</code> 명령, README 재작성</td></tr>
+      <tr><td>11:20</td><td><code>eb63b9c</code></td><td>React 웹</td></tr>
+      <tr><td>11:12</td><td><code>831b751</code></td><td>skill·도구 명세에 두 모드 반영</td></tr>
+      <tr><td>11:11</td><td><code>87f823a</code></td><td>API·MCP 설계 문서</td></tr>
+      <tr><td>11:09</td><td><code>bb28377</code></td><td>REST API와 로그인, MCP의 API 모드</td></tr>
+      <tr><td>11:05</td><td><code>e529007</code></td><td>Python 패키지를 <code>backend/</code>로 이동</td></tr>
+      <tr><td>10:22</td><td><code>b119a15</code></td><td>결과보고서에 로컬 웹 화면 반영</td></tr>
       <tr><td>10:21</td><td><code>c185917</code></td><td>로컬 웹 화면(<code>board web</code>) 추가</td></tr>
       <tr><td>10:10</td><td><code>cccf175</code></td><td>결과보고서에 CLI 반영</td></tr>
       <tr><td>10:09</td><td><code>9e525c8</code></td><td>CLI(<code>board</code>) 추가</td></tr>
@@ -437,19 +536,23 @@ board web --open             # 브라우저로 http://127.0.0.1:8765/ 를 엶</c
     </tbody>
   </table>
   <h3>저장소 구조</h3>
-  <pre><code>.claude-plugin/plugin.json      플러그인 manifest (MCP 서버, board_user)
-.claude-plugin/marketplace.json 마켓플레이스
+  <pre><code>backend/src/board/core/         게시판 로직과 인증 (MCP·HTTP 무관)
+backend/src/board/api.py        REST API (board-api)
+backend/src/board/client.py     API 클라이언트 (MCP API 모드)
+backend/src/board/mcp_server.py MCP 도구 정의와 오류 변환 (board-mcp)
+backend/src/board/cli.py        CLI (board, board token)
+backend/tests/                  자동 테스트 127개
+web/                            React 웹 (Vite + TypeScript)
+app/                            Android 앱 (Kotlin + Compose)
+.claude-plugin/                 플러그인 manifest, 마켓플레이스
 skills/board/SKILL.md           플랫폼 사용법 skill
-src/board/core/                 게시판 로직 (MCP 무관)
-src/board/mcp_server.py         MCP 도구 정의와 오류 변환
-src/board/cli.py                CLI 명령과 출력 형식
-src/board/web.py                로컬 웹 화면 (board web)
-tests/                          자동 테스트 111개
-docs/tools.md                   도구 명세
+docs/api.md · mcp.md · tools.md API·MCP 설계, 도구 명세
 docs/index.html                 이 결과보고서 (GitHub Pages)</code></pre>
   <h3>링크</h3>
   <ul>
     <li>저장소: <a href="https://github.com/hoya3/board">hoya3/board</a></li>
+    <li>API 설계: <a href="https://github.com/hoya3/board/blob/master/docs/api.md">docs/api.md</a></li>
+    <li>MCP 설계: <a href="https://github.com/hoya3/board/blob/master/docs/mcp.md">docs/mcp.md</a></li>
     <li>도구 명세: <a href="https://github.com/hoya3/board/blob/master/docs/tools.md">docs/tools.md</a></li>
     <li>사용법 skill: <a href="https://github.com/hoya3/board/blob/master/skills/board/SKILL.md">skills/board/SKILL.md</a></li>
   </ul>
