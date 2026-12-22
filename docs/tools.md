@@ -2,7 +2,9 @@
 
 웹 서비스 소개 게시판. 로컬 stdio MCP 서버 `board-mcp`가 제공하는 도구 7개의 입력, 출력, 오류, 호출 예시.
 
-글 하나가 웹 서비스 하나를 소개한다. 모든 글에 **서비스 이름(title), 설명(description), GitHub 링크(github_url), 데모 영상 링크(demo_url), 배포 링크(deploy_url), 저자(author)** 가 반드시 들어간다. 저자는 `BOARD_USER`로 자동 지정된다.
+글 하나가 웹 서비스 하나를 소개한다. 모든 글에 **서비스 이름(title), 설명(description), GitHub 링크(github_url), 데모 영상 링크(demo_url), 배포 링크(deploy_url), 저자(author)** 가 반드시 들어간다. 저자는 `BOARD_USER`(로컬 모드) 또는 로그인 토큰의 주인(API 모드)으로 자동 지정된다.
+
+> 두 모드의 구조, 플러그인 설정, API 모드에서만 나는 오류(로그인 필요, 서버 연결 실패)는 [MCP 설계](mcp.md)를, 같은 기능의 HTTP API는 [API 설계](api.md)를 보세요.
 
 ## 공통 사항
 

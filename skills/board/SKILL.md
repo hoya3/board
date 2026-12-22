@@ -15,7 +15,7 @@ description: 웹 서비스 소개 게시판(board MCP) 사용법. 사용자가 �
 | GitHub 링크 | `github_url` | `https://github.com/...` 주소만 |
 | 데모 영상 | `demo_url` | http/https 주소 (YouTube 등) |
 | 배포 링크 | `deploy_url` | http/https 주소 |
-| 저자 | (인자 없음) | 서버의 `BOARD_USER`로 자동 지정 |
+| 저자 | (인자 없음) | 서버 설정의 사용자로 자동 지정 (API 모드: 로그인 토큰의 주인, 로컬 모드: `BOARD_USER`) |
 
 ## 0. 준비 확인
 
@@ -26,11 +26,18 @@ board 도구 7개(list_posts, get_post, create_post, update_post, delete_post, a
 ```
 /plugin marketplace add <board 저장소 경로 또는 owner/repo>
 /plugin install board@board-marketplace
-/plugin configure board        ← 작성자 이름(board_user) 입력
+/plugin configure board        ← 아래 두 모드 중 하나로 설정
 /reload-plugins
 ```
 
-쓰기 도구가 "BOARD_USER 환경변수가 없어" 또는 "BOARD_USER는 1~20자여야" 오류를 내면 작성자 이름이 설정되지 않은 것이다. `/plugin configure board`로 `board_user`를 넣으라고 안내한다.
+설정은 두 가지 모드가 있다.
+
+| 모드 | 설정 | 데이터 |
+|---|---|---|
+| 로컬 | `board_user`(작성자 이름)만 입력 | 이 PC의 DB |
+| API | `board_api_url`(예: `http://127.0.0.1:8000`)과 `board_token`(웹·앱에서 로그인해 받은 토큰) 입력 | 웹·앱과 같은 board API 서버 |
+
+비밀번호나 토큰을 대화창에 붙여 넣으라고 요청하지 않는다. 토큰은 사용자가 `/plugin configure board`에 직접 넣게 안내한다.
 
 ## 1. 서비스 소개 글 올리기 (create_post)
 
@@ -84,7 +91,9 @@ board 도구 7개(list_posts, get_post, create_post, update_post, delete_post, a
 
 | 오류 문구에 있는 말 | 할 일 |
 |---|---|
-| "BOARD_USER 환경변수가 없어" / "BOARD_USER는 1~20자여야" | 조회는 된다. 쓰기는 `/plugin configure board`로 작성자 이름을 넣으라고 안내 (직접 등록한 경우 `--env BOARD_USER=<이름>`으로 다시 등록) |
+| "BOARD_USER 환경변수가 없어" / "BOARD_USER는 1~20자여야" | 로컬 모드. 조회는 된다. 쓰기는 `/plugin configure board`로 작성자 이름을 넣으라고 안내 (직접 등록한 경우 `--env BOARD_USER=<이름>`으로 다시 등록) |
+| "로그인이 필요합니다" / "토큰이 맞지 않습니다" | API 모드. 웹이나 앱에서 로그인해 받은 토큰을 `/plugin configure board`의 `board_token`에 넣으라고 안내 |
+| "API 서버(…)에 연결하지 못했습니다" | `board-api`가 켜져 있는지, `board_api_url`이 맞는지 확인하라고 안내. 서버를 대신 켜지 않는다 |
 | "N번 글이 없습니다" | `list_posts`로 번호를 다시 찾는다 |
 | "~님의 글이라 수정/삭제할 수 없습니다" | 본인 글이 아님을 알리고 댓글을 제안 |
 | "GitHub 링크는 github.com 주소여야" | 사용자에게 올바른 저장소 주소를 묻는다 |
