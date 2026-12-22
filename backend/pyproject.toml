@@ -9,11 +9,15 @@ authors = [
 license = "MIT"
 requires-python = ">=3.13"
 dependencies = [
+    "fastapi>=0.168.4",
+    "httpx>=0.29.0",
     "mcp[cli]>=2.4,<3",
+    "uvicorn>=0.58.0",
 ]
 
 [project.scripts]
 board = "board.cli:main"
+board-api = "board.api:main"
 board-mcp = "board.mcp_server:main"
 
 [build-system]

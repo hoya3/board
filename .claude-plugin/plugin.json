@@ -1,7 +1,7 @@
 {
   "name": "board",
-  "version": "0.1.0",
-  "description": "웹 서비스 소개 게시판. GitHub 링크, 데모 영상, 저자, 배포 링크, 설명을 갖춘 소개 글을 쓰고 찾고 고치고 지우는 MCP 서버와 사용법 skill.",
+  "version": "0.2.0",
+  "description": "웹 서비스 소개 게시판. GitHub 링크, 데모 영상, 저자, 배포 링크, 설명을 갖춘 소개 글을 쓰고 찾고 고치고 지우는 MCP 서버와 사용법 skill. 로컬 DB 또는 board API 서버를 씁니다.",
   "author": {
     "name": "hogeun-yun"
   },
@@ -16,9 +16,25 @@
   "userConfig": {
     "board_user": {
       "type": "string",
-      "title": "작성자 이름 (BOARD_USER)",
-      "description": "글과 댓글의 저자로 기록되는 이름(1~20자). 비워 두면 조회만 되고 쓰기는 거부됩니다.",
-      "required": true
+      "title": "작성자 이름 (로컬 모드, BOARD_USER)",
+      "description": "API 서버 없이 이 PC의 DB를 직접 쓸 때 글과 댓글의 저자 이름(1~20자). API 모드에서는 쓰지 않습니다.",
+      "required": false,
+      "default": ""
+    },
+    "board_api_url": {
+      "type": "string",
+      "title": "API 서버 주소 (API 모드, BOARD_API_URL)",
+      "description": "예: http://127.0.0.1:8000. 넣으면 웹·앱과 같은 board API 서버를 거칩니다. 비우면 로컬 모드입니다.",
+      "required": false,
+      "default": ""
+    },
+    "board_token": {
+      "type": "string",
+      "title": "로그인 토큰 (API 모드, BOARD_TOKEN)",
+      "description": "웹이나 앱에서 로그인한 뒤 받은 토큰. 비우면 조회만 됩니다.",
+      "required": false,
+      "default": "",
+      "sensitive": true
     }
   },
   "mcpServers": {
@@ -31,7 +47,9 @@
         "board-mcp"
       ],
       "env": {
-        "BOARD_USER": "${user_config.board_user}"
+        "BOARD_USER": "${user_config.board_user}",
+        "BOARD_API_URL": "${user_config.board_api_url}",
+        "BOARD_TOKEN": "${user_config.board_token}"
       }
     }
   }

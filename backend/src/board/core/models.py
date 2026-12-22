@@ -45,3 +45,15 @@ class PostDetail(Post):
 
 class Deleted(BaseModel):
     id: int
+
+
+class User(BaseModel):
+    username: str
+    created_at: str
+
+
+class Session(BaseModel):
+    """로그인 결과. token은 이때 한 번만 보여 주고 서버에는 해시만 저장한다."""
+
+    user: User
+    token: str

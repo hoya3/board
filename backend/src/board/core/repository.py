@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from board.core.models import Comment, Post, PostSummary
+from board.core.models import Comment, Post, PostSummary, User
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
@@ -28,6 +28,16 @@ CREATE TABLE IF NOT EXISTS comments (
     deleted_at TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id);
+CREATE TABLE IF NOT EXISTS users (
+    username TEXT PRIMARY KEY COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tokens (
+    token_hash TEXT PRIMARY KEY,
+    username TEXT NOT NULL REFERENCES users(username),
+    created_at TEXT NOT NULL
+);
 """
 
 POST_COLUMNS = "id, title, description, github_url, demo_url, deploy_url, author, created_at, updated_at"
@@ -205,3 +215,49 @@ class Repository:
                 "UPDATE comments SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL",
                 (now_utc(), comment_id),
             )
+
+    # --- 사용자와 토큰 ---
+
+    def insert_user(self, username: str, password_hash: str) -> User | None:
+        """같은 아이디(대소문자 무시)가 있으면 None."""
+        created_at = now_utc()
+        try:
+            with self._connect() as conn:
+                conn.execute(
+                    "INSERT INTO users (username, password_hash, created_at) VALUES (?, ?, ?)",
+                    (username, password_hash, created_at),
+                )
+        except sqlite3.IntegrityError:
+            return None
+        return User(username=username, created_at=created_at)
+
+    def get_user(self, username: str) -> tuple[User, str] | None:
+        """(사용자, 비밀번호 해시)."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT username, password_hash, created_at FROM users WHERE username = ?",
+                (username,),
+            ).fetchone()
+        if row is None:
+            return None
+        return User(username=row["username"], created_at=row["created_at"]), row["password_hash"]
+
+    def insert_token(self, token_hash: str, username: str) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "INSERT INTO tokens (token_hash, username, created_at) VALUES (?, ?, ?)",
+                (token_hash, username, now_utc()),
+            )
+
+    def get_token_user(self, token_hash: str) -> User | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT u.username, u.created_at FROM tokens t JOIN users u ON u.username = t.username "
+                "WHERE t.token_hash = ?",
+                (token_hash,),
+            ).fetchone()
+        return None if row is None else User(username=row["username"], created_at=row["created_at"])
+
+    def delete_token(self, token_hash: str) -> None:
+        with self._connect() as conn:
+            conn.execute("DELETE FROM tokens WHERE token_hash = ?", (token_hash,))

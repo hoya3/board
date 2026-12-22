@@ -40,3 +40,19 @@ class Invalid(BoardError):
     def __init__(self, field: str, message: str) -> None:
         super().__init__(message)
         self.field = field
+
+
+class Unauthorized(BoardError):
+    """로그인이 필요하거나 아이디·비밀번호·토큰이 맞지 않을 때."""
+
+    def __init__(self, reason: Literal["no_token", "bad_token", "bad_credentials"], message: str) -> None:
+        super().__init__(message)
+        self.reason = reason
+
+
+class Conflict(BoardError):
+    """이미 있는 값과 겹칠 때(예: 같은 아이디)."""
+
+    def __init__(self, field: str, message: str) -> None:
+        super().__init__(message)
+        self.field = field
