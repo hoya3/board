@@ -1,13 +1,16 @@
 import os
 from collections.abc import Mapping
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from board.core.errors import Forbidden, Invalid, NotFound
 from board.core.models import Comment, Deleted, Post, PostDetail, PostList
 from board.core.repository import Repository
 
 TITLE_MAX = 100
-POST_BODY_MAX = 10000
+DESCRIPTION_MAX = 10000
+URL_MAX = 500
+GITHUB_HOSTS = {"github.com", "www.github.com"}
 COMMENT_BODY_MAX = 1000
 AUTHOR_MAX = 20
 PAGE_SIZE_MAX = 50
@@ -20,6 +23,20 @@ def _clean(field: str, label: str, value: str, max_len: int) -> str:
     text = value.strip()
     if not 1 <= len(text) <= max_len:
         raise Invalid(field, f"{label}은 1~{max_len}자여야 합니다(현재 {len(text)}자).")
+    return text
+
+
+def _clean_url(field: str, label: str, value: str, *, github: bool = False) -> str:
+    text = value.strip()
+    if not text:
+        raise Invalid(field, f"{label}는 필수입니다(현재 비어 있음).")
+    if len(text) > URL_MAX:
+        raise Invalid(field, f"{label}는 {URL_MAX}자 이하여야 합니다(현재 {len(text)}자).")
+    parts = urlsplit(text)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise Invalid(field, f"{label}는 http:// 또는 https://로 시작하는 주소여야 합니다(현재 '{text}').")
+    if github and parts.hostname.lower() not in GITHUB_HOSTS:
+        raise Invalid(field, f"{label}는 github.com 주소여야 합니다(현재 '{parts.hostname}').")
     return text
 
 
@@ -85,26 +102,63 @@ class BoardService:
 
     # --- 쓰기 ---
 
-    def create_post(self, title: str, body: str) -> Post:
+    def create_post(
+        self,
+        title: str,
+        description: str,
+        github_url: str,
+        demo_url: str,
+        deploy_url: str,
+    ) -> Post:
         user = self._require_user()
-        title = _clean("title", "제목", title, TITLE_MAX)
-        body = _clean("body", "본문", body, POST_BODY_MAX)
-        post_id = self.repo.insert_post(title, body, user)
+        fields = self._clean_post_fields(
+            title=title,
+            description=description,
+            github_url=github_url,
+            demo_url=demo_url,
+            deploy_url=deploy_url,
+        )
+        post_id = self.repo.insert_post(author=user, **fields)
         return self._existing_post(post_id)
 
     def update_post(
-        self, post_id: int, title: str | None = None, body: str | None = None
+        self,
+        post_id: int,
+        title: str | None = None,
+        description: str | None = None,
+        github_url: str | None = None,
+        demo_url: str | None = None,
+        deploy_url: str | None = None,
     ) -> Post:
         user = self._require_user()
-        if title is None and body is None:
-            raise Invalid("title,body", "수정할 제목이나 본문이 없습니다.")
-        if title is not None:
-            title = _clean("title", "제목", title, TITLE_MAX)
-        if body is not None:
-            body = _clean("body", "본문", body, POST_BODY_MAX)
+        given = {
+            k: v
+            for k, v in {
+                "title": title,
+                "description": description,
+                "github_url": github_url,
+                "demo_url": demo_url,
+                "deploy_url": deploy_url,
+            }.items()
+            if v is not None
+        }
+        if not given:
+            raise Invalid("update_fields", "수정할 항목이 없습니다.")
+        fields = self._clean_post_fields(**given)
         self._own_post(post_id, user, "수정")
-        self.repo.update_post(post_id, title, body)
+        self.repo.update_post(post_id, **fields)
         return self._existing_post(post_id)
+
+    @staticmethod
+    def _clean_post_fields(**fields: str) -> dict[str, str]:
+        cleaners = {
+            "title": lambda v: _clean("title", "서비스 이름(제목)", v, TITLE_MAX),
+            "description": lambda v: _clean("description", "설명", v, DESCRIPTION_MAX),
+            "github_url": lambda v: _clean_url("github_url", "GitHub 링크", v, github=True),
+            "demo_url": lambda v: _clean_url("demo_url", "데모 영상 링크", v),
+            "deploy_url": lambda v: _clean_url("deploy_url", "배포 링크", v),
+        }
+        return {k: cleaners[k](v) for k, v in fields.items()}
 
     def delete_post(self, post_id: int) -> Deleted:
         user = self._require_user()

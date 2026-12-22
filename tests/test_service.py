@@ -5,6 +5,17 @@ from board.core.repository import Repository
 from board.core.service import BoardService
 
 
+LINKS = {
+    "github_url": "https://github.com/owner/repo",
+    "demo_url": "https://youtu.be/demo",
+    "deploy_url": "https://example.com",
+}
+
+
+def mk(s, title="t", description="b", **links):
+    return s.create_post(title=title, description=description, **{**LINKS, **links})
+
+
 @pytest.fixture
 def repo(tmp_path):
     return Repository(tmp_path / "board.db")
@@ -24,9 +35,9 @@ def other(repo):
 
 
 def test_create_and_get_post(svc):
-    post = svc.create_post("  제목  ", "  본문  ")
+    post = mk(svc, "  제목  ", "  본문  ")
     assert post.title == "제목"
-    assert post.body == "본문"
+    assert post.description == "본문"
     assert post.author == "alice"
     assert post.updated_at is None
     assert post.created_at.endswith("+00:00")
@@ -38,32 +49,32 @@ def test_create_and_get_post(svc):
 
 
 def test_update_post_partial(svc):
-    post = svc.create_post("원래 제목", "원래 본문")
+    post = mk(svc, "원래 제목", "원래 본문")
     updated = svc.update_post(post.id, title="새 제목")
     assert updated.title == "새 제목"
-    assert updated.body == "원래 본문"
+    assert updated.description == "원래 본문"
     assert updated.updated_at is not None
 
-    updated = svc.update_post(post.id, body="새 본문")
+    updated = svc.update_post(post.id, description="새 본문")
     assert updated.title == "새 제목"
-    assert updated.body == "새 본문"
+    assert updated.description == "새 본문"
 
 
 def test_update_post_requires_field(svc):
-    post = svc.create_post("t", "b")
+    post = mk(svc, "t", "b")
     with pytest.raises(Invalid):
         svc.update_post(post.id)
 
 
 def test_delete_post(svc):
-    post = svc.create_post("t", "b")
+    post = mk(svc, "t", "b")
     assert svc.delete_post(post.id).id == post.id
     with pytest.raises(NotFound):
         svc.get_post(post.id)
 
 
 def test_comments_crud_and_order(svc, other):
-    post = svc.create_post("t", "b")
+    post = mk(svc, "t", "b")
     c1 = svc.add_comment(post.id, "첫 댓글")
     c2 = other.add_comment(post.id, "둘째 댓글")
     assert c1.author == "alice" and c2.author == "bob"
@@ -80,7 +91,7 @@ def test_comments_crud_and_order(svc, other):
 
 
 def test_get_post_limits_comments_to_100(svc):
-    post = svc.create_post("t", "b")
+    post = mk(svc, "t", "b")
     for i in range(105):
         svc.add_comment(post.id, f"c{i}")
     detail = svc.get_post(post.id)
@@ -99,24 +110,24 @@ def test_get_post_limits_comments_to_100(svc):
 )
 def test_title_length(svc, title, ok):
     if ok:
-        svc.create_post(title, "b")
+        mk(svc, title, "b")
     else:
         with pytest.raises(Invalid):
-            svc.create_post(title, "b")
+            mk(svc, title, "b")
 
 
 @pytest.mark.parametrize(("n", "ok"), [(0, False), (1, True), (10000, True), (10001, False)])
-def test_post_body_length(svc, n, ok):
+def test_description_length(svc, n, ok):
     if ok:
-        svc.create_post("t", "x" * n)
+        mk(svc, "t", "x" * n)
     else:
         with pytest.raises(Invalid):
-            svc.create_post("t", "x" * n)
+            mk(svc, "t", "x" * n)
 
 
 @pytest.mark.parametrize(("n", "ok"), [(0, False), (1, True), (1000, True), (1001, False)])
 def test_comment_length(svc, n, ok):
-    post = svc.create_post("t", "b")
+    post = mk(svc, "t", "b")
     if ok:
         svc.add_comment(post.id, "x" * n)
     else:
@@ -125,7 +136,7 @@ def test_comment_length(svc, n, ok):
 
 
 def test_update_empty_string_is_invalid(svc):
-    post = svc.create_post("t", "b")
+    post = mk(svc, "t", "b")
     with pytest.raises(Invalid):
         svc.update_post(post.id, title="")
 
@@ -134,19 +145,19 @@ def test_update_empty_string_is_invalid(svc):
 def test_author_length(repo, user, ok):
     s = BoardService(repo, user)
     if ok:
-        assert s.create_post("t", "b").author == user
+        assert mk(s, "t", "b").author == user
     else:
         with pytest.raises(Forbidden):
-            s.create_post("t", "b")
+            mk(s, "t", "b")
 
 
 def test_no_user_can_read_but_not_write(repo, svc):
-    post = svc.create_post("t", "b")
+    post = mk(svc, "t", "b")
     anon = BoardService(repo, None)
     assert anon.list_posts().total == 1
     assert anon.get_post(post.id).id == post.id
     with pytest.raises(Forbidden) as e:
-        anon.create_post("t", "b")
+        mk(anon, "t", "b")
     assert e.value.reason == "no_user"
     for call in (
         lambda: anon.update_post(post.id, title="x"),
@@ -178,7 +189,7 @@ def test_missing_post(svc):
 
 
 def test_cannot_update_or_delete_others_post(svc, other):
-    post = svc.create_post("t", "b")
+    post = mk(svc, "t", "b")
     with pytest.raises(Forbidden) as e:
         other.update_post(post.id, title="해킹")
     assert e.value.reason == "not_owner" and e.value.owner == "alice"
@@ -188,7 +199,7 @@ def test_cannot_update_or_delete_others_post(svc, other):
 
 
 def test_cannot_delete_others_comment(svc, other):
-    post = svc.create_post("t", "b")
+    post = mk(svc, "t", "b")
     c = svc.add_comment(post.id, "내 댓글")
     with pytest.raises(Forbidden):
         other.delete_comment(c.id)
@@ -202,7 +213,7 @@ def test_cannot_delete_others_comment(svc, other):
 
 
 def test_deleted_post_hidden_everywhere(svc):
-    post = svc.create_post("삭제될 글", "b")
+    post = mk(svc, "삭제될 글", "b")
     c = svc.add_comment(post.id, "댓글")
     svc.delete_post(post.id)
 
@@ -221,7 +232,7 @@ def test_deleted_post_hidden_everywhere(svc):
 
 
 def test_deleted_comment_cannot_be_deleted_again(svc):
-    post = svc.create_post("t", "b")
+    post = mk(svc, "t", "b")
     c = svc.add_comment(post.id, "x")
     svc.delete_comment(c.id)
     with pytest.raises(NotFound):
@@ -232,47 +243,48 @@ def test_deleted_comment_cannot_be_deleted_again(svc):
 
 
 def test_two_char_korean_search(svc):
-    hit = svc.create_post("공지", "내용")
-    hit_body = svc.create_post("안내", "이번 주 공지사항입니다")
-    svc.create_post("잡담", "아무 내용")
+    hit = mk(svc, "공지", "내용")
+    hit_body = mk(svc, "안내", "이번 주 공지사항입니다")
+    mk(svc, "잡담", "아무 내용")
     result = svc.list_posts(query="공지")
     assert {p.id for p in result.items} == {hit.id, hit_body.id}
     assert result.total == 2
 
 
 def test_search_escapes_wildcards(svc):
-    pct = svc.create_post("할인 100%", "b")
-    svc.create_post("1000원", "b")
-    svc.create_post("100점", "b")
+    pct = mk(svc, "할인 100%", "b")
+    mk(svc, "1000원", "b")
+    mk(svc, "100점", "b")
     result = svc.list_posts(query="100%")
     assert [p.id for p in result.items] == [pct.id]
 
-    under = svc.create_post("a_b", "b")
-    svc.create_post("axb", "b")
+    under = mk(svc, "a_b", "b")
+    mk(svc, "axb", "b")
     assert [p.id for p in svc.list_posts(query="a_b").items] == [under.id]
 
-    back = svc.create_post(r"C:\path", "b")
-    svc.create_post("C:path", "b")
+    back = mk(svc, r"C:\path", "b")
+    mk(svc, "C:path", "b")
     assert [p.id for p in svc.list_posts(query="\\").items] == [back.id]
 
 
 def test_blank_query_lists_all(svc):
-    svc.create_post("a", "b")
-    svc.create_post("c", "d")
+    mk(svc, "a", "b")
+    mk(svc, "c", "d")
     assert svc.list_posts(query="   ").total == 2
 
 
 def test_list_excludes_body(svc):
-    svc.create_post("t", "비밀 본문")
+    mk(svc, "t", "비밀 본문")
     item = svc.list_posts().items[0]
-    assert not hasattr(item, "body")
+    assert not hasattr(item, "description")
+    assert not hasattr(item, "github_url")
 
 
 # --- 페이지 ---
 
 
 def test_pagination_boundaries(svc):
-    ids = [svc.create_post(f"글{i}", "b").id for i in range(45)]
+    ids = [mk(svc, f"글{i}", "b").id for i in range(45)]
     newest_first = list(reversed(ids))
 
     p1 = svc.list_posts(page=1, size=20)
@@ -302,4 +314,98 @@ def test_from_env(tmp_path):
     db = tmp_path / "nested" / "dir" / "b.db"
     s = BoardService.from_env({"BOARD_DB": str(db), "BOARD_USER": "carol"})
     assert db.exists()
-    assert s.create_post("t", "b").author == "carol"
+    assert mk(s, "t", "b").author == "carol"
+
+
+# --- 서비스 소개 필수 항목 ---
+
+
+def test_create_post_stores_all_fields(svc):
+    post = mk(
+        svc,
+        "내 서비스",
+        "  설명  ",
+        github_url=" https://github.com/me/app ",
+        demo_url="https://www.youtube.com/watch?v=abc",
+        deploy_url="https://app.example.com",
+    )
+    assert post.description == "설명"
+    assert post.github_url == "https://github.com/me/app"
+    assert post.demo_url == "https://www.youtube.com/watch?v=abc"
+    assert post.deploy_url == "https://app.example.com"
+    assert post.author == "alice"
+    assert svc.get_post(post.id).github_url == "https://github.com/me/app"
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "ok"),
+    [
+        ("github_url", "https://github.com/a/b", True),
+        ("github_url", "https://www.GitHub.com/a/b", True),
+        ("github_url", "http://github.com/a/b", True),
+        ("github_url", "https://gitlab.com/a/b", False),
+        ("github_url", "https://github.com.evil.io/a", False),
+        ("github_url", "github.com/a/b", False),
+        ("demo_url", "https://youtu.be/x", True),
+        ("demo_url", "ftp://files.example.com/demo.mp4", False),
+        ("demo_url", "", False),
+        ("demo_url", "   ", False),
+        ("deploy_url", "https://localhost:3000", True),
+        ("deploy_url", "javascript:alert(1)", False),
+        ("deploy_url", "https://", False),
+        ("deploy_url", "https://e.com/" + "a" * 486, True),
+        ("deploy_url", "https://e.com/" + "a" * 487, False),
+    ],
+)
+def test_link_validation(svc, field, value, ok):
+    if ok:
+        mk(svc, **{field: value})
+    else:
+        with pytest.raises(Invalid) as e:
+            mk(svc, **{field: value})
+        assert e.value.field == field
+
+
+def test_update_links_partial(svc):
+    post = mk(svc)
+    updated = svc.update_post(post.id, demo_url="https://youtu.be/new")
+    assert updated.demo_url == "https://youtu.be/new"
+    assert updated.github_url == LINKS["github_url"]
+    assert updated.deploy_url == LINKS["deploy_url"]
+    with pytest.raises(Invalid):
+        svc.update_post(post.id, github_url="https://bitbucket.org/a/b")
+
+
+def test_search_matches_description_not_links(svc):
+    hit = mk(svc, "앱", "공지 기능이 있는 서비스")
+    mk(svc, "다른 앱", "b", deploy_url="https://공지.example.com")
+    assert [p.id for p in svc.list_posts(query="공지").items] == [hit.id]
+
+
+def test_migrates_old_schema(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "old.db"
+    conn = sqlite3.connect(db)
+    conn.executescript(
+        """
+        CREATE TABLE posts (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL,
+            body TEXT NOT NULL, author TEXT NOT NULL, created_at TEXT NOT NULL,
+            updated_at TEXT, deleted_at TEXT);
+        CREATE TABLE comments (id INTEGER PRIMARY KEY AUTOINCREMENT,
+            post_id INTEGER NOT NULL REFERENCES posts(id), body TEXT NOT NULL,
+            author TEXT NOT NULL, created_at TEXT NOT NULL, deleted_at TEXT);
+        INSERT INTO posts (title, body, author, created_at)
+            VALUES ('옛 글', '옛 본문', 'alice', '2026-12-22T00:00:00.000000+00:00');
+        """
+    )
+    conn.commit()
+    conn.close()
+
+    svc = BoardService(Repository(db), "alice")
+    old = svc.get_post(1)
+    assert old.description == "옛 본문"
+    assert old.github_url == ""
+    assert mk(svc).id == 2
+    # 다시 열어도 문제 없다
+    assert BoardService(Repository(db), "alice").list_posts().total == 2

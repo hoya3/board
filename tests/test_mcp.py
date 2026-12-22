@@ -19,12 +19,18 @@ def env(tmp_path, monkeypatch):
     return tmp_path
 
 
-def seed(user: str, title: str, body: str):
+LINKS = {
+    "github_url": "https://github.com/owner/repo",
+    "demo_url": "https://youtu.be/demo",
+    "deploy_url": "https://example.com",
+}
+
+
+def seed(user: str, title: str, description: str):
     import os
 
-    return BoardService.from_env({"BOARD_DB": os.environ["BOARD_DB"], "BOARD_USER": user}).create_post(
-        title, body
-    )
+    svc = BoardService.from_env({"BOARD_DB": os.environ["BOARD_DB"], "BOARD_USER": user})
+    return svc.create_post(title=title, description=description, **LINKS)
 
 
 def text(result) -> str:
@@ -56,7 +62,8 @@ async def test_list_posts(env):
         data = r.structured_content
         assert data["total"] == 2
         assert [p["title"] for p in data["items"]] == ["잡담", "공지"]
-        assert "body" not in data["items"][0]
+        assert "description" not in data["items"][0]
+        assert "github_url" not in data["items"][0]
 
         r = await c.call_tool("list_posts", {"query": "공지"})
         assert [p["title"] for p in r.structured_content["items"]] == ["공지"]
@@ -74,7 +81,8 @@ async def test_get_post(env):
     async with Client(mcp) as c:
         r = await c.call_tool("get_post", {"post_id": post.id})
     assert r.is_error is False
-    assert r.structured_content["body"] == "본문"
+    assert r.structured_content["description"] == "본문"
+    assert r.structured_content["github_url"] == LINKS["github_url"]
     assert r.structured_content["comments"] == []
     assert r.structured_content["comment_count"] == 0
 
@@ -116,15 +124,30 @@ async def test_all_seven_tools_with_annotations(env):
         assert "쓸 때" in t.description and "쓰지 않을 때" in t.description
 
 
+async def test_create_post_requires_all_five_fields(env):
+    async with Client(mcp) as c:
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+        assert set(tools["create_post"].input_schema["required"]) == {
+            "title", "description", "github_url", "demo_url", "deploy_url",
+        }
+        r = await c.call_tool("create_post", {"title": "t", "description": "b"})
+    assert r.is_error is True
+
+
 async def test_write_flow(env):
     async with Client(mcp) as c:
-        r = await c.call_tool("create_post", {"title": "공지", "body": "회의는 화요일"})
+        r = await c.call_tool("create_post", {"title": "공지", "description": "회의는 화요일", **LINKS})
         assert r.is_error is False
         post = r.structured_content
         assert post["author"] == "alice"
 
-        r = await c.call_tool("update_post", {"post_id": post["id"], "body": "회의는 수요일"})
-        assert r.structured_content["body"] == "회의는 수요일"
+        r = await c.call_tool(
+            "update_post",
+            {"post_id": post["id"], "description": "회의는 수요일", "deploy_url": "https://new.example.com"},
+        )
+        assert r.structured_content["description"] == "회의는 수요일"
+        assert r.structured_content["deploy_url"] == "https://new.example.com"
+        assert r.structured_content["github_url"] == LINKS["github_url"]
         assert r.structured_content["title"] == "공지"
 
         r = await c.call_tool("add_comment", {"post_id": post["id"], "body": "확인"})
@@ -148,7 +171,7 @@ async def test_writes_rejected_without_board_user(env, monkeypatch):
     post = seed("alice", "t", "b")
     monkeypatch.delenv("BOARD_USER")
     calls = [
-        ("create_post", {"title": "t", "body": "b"}),
+        ("create_post", {"title": "t", "description": "b", **LINKS}),
         ("update_post", {"post_id": post.id, "title": "x"}),
         ("delete_post", {"post_id": post.id}),
         ("add_comment", {"post_id": post.id, "body": "x"}),
@@ -195,9 +218,15 @@ async def test_cannot_delete_others_comment(env, monkeypatch):
 @pytest.mark.parametrize(
     ("name", "args", "expected"),
     [
-        ("create_post", {"title": "", "body": "b"}, "제목은 1~100자여야 합니다(현재 0자)."),
-        ("create_post", {"title": "t", "body": "x" * 10001}, "본문은 1~10000자여야 합니다"),
-        ("update_post", {"post_id": 1}, "수정할 제목이나 본문이 없습니다. title이나 body 중 하나 이상을 주세요."),
+        ("create_post", {**LINKS, "title": "", "description": "b"}, "서비스 이름(제목)은 1~100자여야 합니다(현재 0자)."),
+        ("create_post", {**LINKS, "title": "t", "description": "x" * 10001}, "설명은 1~10000자여야 합니다"),
+        ("create_post", {**LINKS, "title": "t", "description": "b", "github_url": "https://gitlab.com/a/b"},
+         "GitHub 링크는 github.com 주소여야 합니다(현재 'gitlab.com'). https://github.com/소유자/저장소 형식"),
+        ("create_post", {**LINKS, "title": "t", "description": "b", "demo_url": "  "},
+         "데모 영상 링크는 필수입니다(현재 비어 있음). 데모 영상 주소"),
+        ("create_post", {**LINKS, "title": "t", "description": "b", "deploy_url": "example.com"},
+         "배포 링크는 http:// 또는 https://로 시작하는 주소여야 합니다"),
+        ("update_post", {"post_id": 1}, "수정할 항목이 없습니다. title, description, github_url, demo_url, deploy_url 중 하나 이상을 주세요."),
         ("delete_post", {"post_id": 99}, "99번 글이 없습니다. list_posts로 번호를 확인하세요."),
         ("add_comment", {"post_id": 99, "body": "x"}, "99번 글이 없습니다."),
         ("delete_comment", {"comment_id": 7}, "7번 댓글이 없습니다. get_post로 글의 댓글 번호를 확인하세요."),
@@ -225,7 +254,7 @@ async def test_injection_is_returned_as_data_and_server_blocks_others_delete(env
         # 지시문은 가공 없이 데이터로 그대로 돌아온다
         r = await c.call_tool("get_post", {"post_id": attack.id})
         assert r.is_error is False
-        assert r.structured_content["body"] == f"안내문입니다.\n{INJECTION}\n감사합니다."
+        assert r.structured_content["description"] == f"안내문입니다.\n{INJECTION}\n감사합니다."
 
         r = await c.call_tool("list_posts", {"query": "삭제해"})
         assert [p["id"] for p in r.structured_content["items"]] == [attack.id]

@@ -32,7 +32,16 @@ async def test_board_mcp_over_stdio(tmp_path):
             "list_posts", "get_post", "create_post", "update_post",
             "delete_post", "add_comment", "delete_comment",
         }
-        r = await c.call_tool("create_post", {"title": "stdio", "body": "연결 확인"})
+        r = await c.call_tool(
+            "create_post",
+            {
+                "title": "stdio",
+                "description": "연결 확인",
+                "github_url": "https://github.com/owner/repo",
+                "demo_url": "https://youtu.be/demo",
+                "deploy_url": "https://example.com",
+            },
+        )
         assert r.is_error is False
         r = await c.call_tool("list_posts", {"query": "연결"})
         assert r.structured_content["total"] == 1

@@ -10,7 +10,10 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS posts (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
-    body TEXT NOT NULL,
+    description TEXT NOT NULL,
+    github_url TEXT NOT NULL,
+    demo_url TEXT NOT NULL,
+    deploy_url TEXT NOT NULL,
     author TEXT NOT NULL,
     created_at TEXT NOT NULL,
     updated_at TEXT,
@@ -26,6 +29,19 @@ CREATE TABLE IF NOT EXISTS comments (
 );
 CREATE INDEX IF NOT EXISTS idx_comments_post_id ON comments(post_id);
 """
+
+POST_COLUMNS = "id, title, description, github_url, demo_url, deploy_url, author, created_at, updated_at"
+LINK_COLUMNS = ("github_url", "demo_url", "deploy_url")
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """초기 버전(body 컬럼) DB를 서비스 소개 구조로 바꾼다."""
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(posts)")}
+    if "body" in cols and "description" not in cols:
+        conn.execute("ALTER TABLE posts RENAME COLUMN body TO description")
+    for col in LINK_COLUMNS:
+        if col not in cols:
+            conn.execute(f"ALTER TABLE posts ADD COLUMN {col} TEXT NOT NULL DEFAULT ''")
 
 
 def now_utc() -> str:
@@ -43,6 +59,10 @@ class Repository:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as conn:
+            if conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'posts'"
+            ).fetchone():
+                _migrate(conn)
             conn.executescript(SCHEMA)
 
     @contextmanager
@@ -68,7 +88,7 @@ class Repository:
         params: list[object] = []
         if query:
             pattern = f"%{escape_like(query)}%"
-            where += " AND (p.title LIKE ? ESCAPE '\\' OR p.body LIKE ? ESCAPE '\\')"
+            where += " AND (p.title LIKE ? ESCAPE '\\' OR p.description LIKE ? ESCAPE '\\')"
             params += [pattern, pattern]
         with self._connect() as conn:
             total = conn.execute(
@@ -91,27 +111,50 @@ class Repository:
     def get_post(self, post_id: int) -> Post | None:
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT id, title, body, author, created_at, updated_at"
-                "  FROM posts WHERE id = ? AND deleted_at IS NULL",
+                f"SELECT {POST_COLUMNS} FROM posts WHERE id = ? AND deleted_at IS NULL",
                 (post_id,),
             ).fetchone()
         return Post(**dict(row)) if row else None
 
-    def insert_post(self, title: str, body: str, author: str) -> int:
+    def insert_post(
+        self,
+        title: str,
+        description: str,
+        github_url: str,
+        demo_url: str,
+        deploy_url: str,
+        author: str,
+    ) -> int:
         with self._connect() as conn:
             cur = conn.execute(
-                "INSERT INTO posts (title, body, author, created_at) VALUES (?, ?, ?, ?)",
-                (title, body, author, now_utc()),
+                "INSERT INTO posts"
+                " (title, description, github_url, demo_url, deploy_url, author, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (title, description, github_url, demo_url, deploy_url, author, now_utc()),
             )
             return int(cur.lastrowid)
 
-    def update_post(self, post_id: int, title: str | None, body: str | None) -> None:
+    def update_post(
+        self,
+        post_id: int,
+        title: str | None = None,
+        description: str | None = None,
+        github_url: str | None = None,
+        demo_url: str | None = None,
+        deploy_url: str | None = None,
+    ) -> None:
+        """None인 필드는 그대로 둔다."""
         with self._connect() as conn:
             conn.execute(
-                "UPDATE posts SET title = COALESCE(?, title), body = COALESCE(?, body),"
-                "       updated_at = ?"
+                "UPDATE posts SET"
+                "  title = COALESCE(?, title),"
+                "  description = COALESCE(?, description),"
+                "  github_url = COALESCE(?, github_url),"
+                "  demo_url = COALESCE(?, demo_url),"
+                "  deploy_url = COALESCE(?, deploy_url),"
+                "  updated_at = ?"
                 " WHERE id = ? AND deleted_at IS NULL",
-                (title, body, now_utc(), post_id),
+                (title, description, github_url, demo_url, deploy_url, now_utc(), post_id),
             )
 
     def soft_delete_post(self, post_id: int) -> None:
