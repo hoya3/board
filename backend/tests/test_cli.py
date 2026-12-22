@@ -156,3 +156,45 @@ def test_delete_prompt_eof_cancels(env, capsys, monkeypatch):
     assert code == 1 and "취소했습니다" in err
     code, _, _ = run(capsys, "show", str(post["id"]))
     assert code == 0
+
+
+def test_token_command(tmp_path, capsys, monkeypatch):
+    import socket
+    import threading
+    import time
+
+    import httpx
+    import uvicorn
+
+    from board.api import create_app
+    from board.cli import issue_token
+
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(create_app(tmp_path / "api.db", web_dist="no-web"), host="127.0.0.1", port=port, log_level="warning"))
+    t = threading.Thread(target=server.run, daemon=True)
+    t.start()
+    url = f"http://127.0.0.1:{port}"
+    try:
+        for _ in range(100):
+            try:
+                httpx.get(url + "/api/health")
+                break
+            except httpx.HTTPError:
+                time.sleep(0.05)
+        httpx.post(url + "/api/auth/register", json={"username": "alice", "password": "password123"})
+        capsys.readouterr()
+        assert issue_token(url, "alice", "password123") == 0
+        out, err = capsys.readouterr()
+        token = out.strip()
+        assert httpx.get(url + "/api/me", headers={"Authorization": f"Bearer {token}"}).json()["username"] == "alice"
+        assert "board_token" in err
+        assert issue_token(url, "alice", "wrongpass1") == 1
+        out, err = capsys.readouterr()
+        assert out == "" and "아이디 또는 비밀번호가 맞지 않습니다." in err
+    finally:
+        server.should_exit = True
+        t.join(5)
+    assert issue_token(url, "alice", "password123") == 1
+    assert "연결하지 못했습니다" in capsys.readouterr().err

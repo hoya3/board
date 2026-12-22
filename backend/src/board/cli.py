@@ -162,6 +162,10 @@ def build_parser() -> argparse.ArgumentParser:
     uncomment.add_argument("comment_id", type=int, help="댓글 번호")
     uncomment.add_argument("-y", "--yes", action="store_true", help="확인 없이 삭제")
 
+    token = sub.add_parser("token", help="API 서버에 로그인해 MCP용 토큰 받기")
+    token.add_argument("--api", default="http://127.0.0.1:8000", help="API 서버 주소(기본 http://127.0.0.1:8000)")
+    token.add_argument("--username", required=True, help="아이디")
+
     web = sub.add_parser("web", help="로컬 웹 화면 띄우기(127.0.0.1)")
     web.add_argument("--port", type=int, default=8765, help="포트(기본 8765, 0이면 빈 포트)")
     web.add_argument("--open", action="store_true", help="브라우저로 바로 열기")
@@ -219,12 +223,39 @@ def run(args: argparse.Namespace, svc: BoardService) -> BaseModel | None:
     raise AssertionError(args.command)
 
 
+def issue_token(api: str, username: str, password: str | None = None) -> int:
+    """비밀번호는 화면에 보이지 않게 받고, 토큰만 stdout에 쓴다(다른 메시지는 stderr)."""
+    import getpass
+
+    import httpx
+
+    from board.client import Unavailable, error_from_response
+
+    if password is None:
+        password = getpass.getpass(f"{username} 비밀번호: ")
+    url = api.rstrip("/")
+    try:
+        r = httpx.post(f"{url}/api/auth/login", json={"username": username, "password": password}, timeout=10)
+    except httpx.HTTPError as e:
+        err: BoardError = Unavailable(url, type(e).__name__)
+        print(f"오류: {err.message} board-api가 켜져 있는지, --api 주소가 맞는지 확인하세요.", file=sys.stderr)
+        return EXIT_ERROR
+    if not r.is_success:
+        print(f"오류: {error_from_response(r, url).message}", file=sys.stderr)
+        return EXIT_ERROR
+    print(r.json()["token"])
+    print("이 토큰을 플러그인 설정 board_token(또는 BOARD_TOKEN)에 넣으세요. 비밀번호처럼 다루세요.", file=sys.stderr)
+    return EXIT_OK
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     # 글에 터미널 인코딩(cp949 등)으로 못 쓰는 문자가 있어도 죽지 않게 한다.
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     args = build_parser().parse_args(argv)
+    if args.command == "token":
+        return issue_token(args.api, args.username)
     if args.command == "web":
         from board.web import serve
 
