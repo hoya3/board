@@ -5,7 +5,14 @@
   "author": {
     "name": "hogeun-yun"
   },
-  "keywords": ["board", "mcp", "showcase", "web-service"],
+  "license": "MIT",
+  "repository": "https://github.com/hoya3/board",
+  "keywords": [
+    "board",
+    "mcp",
+    "showcase",
+    "web-service"
+  ],
   "userConfig": {
     "board_user": {
       "type": "string",
@@ -17,7 +24,12 @@
   "mcpServers": {
     "board": {
       "command": "uv",
-      "args": ["run", "--directory", "${CLAUDE_PLUGIN_ROOT}", "board-mcp"],
+      "args": [
+        "run",
+        "--directory",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "board-mcp"
+      ],
       "env": {
         "BOARD_USER": "${user_config.board_user}"
       }
