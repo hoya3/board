@@ -162,6 +162,10 @@ def build_parser() -> argparse.ArgumentParser:
     uncomment.add_argument("comment_id", type=int, help="댓글 번호")
     uncomment.add_argument("-y", "--yes", action="store_true", help="확인 없이 삭제")
 
+    web = sub.add_parser("web", help="로컬 웹 화면 띄우기(127.0.0.1)")
+    web.add_argument("--port", type=int, default=8765, help="포트(기본 8765, 0이면 빈 포트)")
+    web.add_argument("--open", action="store_true", help="브라우저로 바로 열기")
+
     return p
 
 
@@ -221,6 +225,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="replace")
     args = build_parser().parse_args(argv)
+    if args.command == "web":
+        from board.web import serve
+
+        return serve(port=args.port, open_browser=args.open)
     try:
         result = run(args, BoardService.from_env())
     except BoardError as e:

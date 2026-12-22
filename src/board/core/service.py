@@ -84,6 +84,16 @@ class BoardService:
             )
         return post
 
+    # --- 화면용 확인 (쓰기 전에 폼을 보여 줄지 정할 때) ---
+
+    def require_user(self) -> str:
+        """쓰기가 가능한 작성자 이름을 돌려준다. 없으면 Forbidden."""
+        return self._require_user()
+
+    def owned_post(self, post_id: int, action: str) -> Post:
+        """본인 글이면 돌려준다. 없으면 NotFound, 남의 글이면 Forbidden."""
+        return self._own_post(post_id, self._require_user(), action)
+
     # --- 조회 ---
 
     def list_posts(self, query: str | None = None, page: int = 1, size: int = 20) -> PostList:

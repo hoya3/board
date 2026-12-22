@@ -2,7 +2,7 @@
 
 Claude Code에서 자연어로 웹 서비스를 소개하고, 둘러보고, 댓글을 다는 게시판입니다.
 MCP 서버(도구 7개)와 사용법 skill을 **Claude Code 플러그인 하나**로 묶었습니다.
-터미널에서 바로 쓰는 [CLI](#cli)도 있습니다. 둘은 같은 DB를 씁니다.
+터미널에서 바로 쓰는 [CLI](#cli)와 브라우저로 보는 [로컬 웹 화면](#로컬-웹-화면)도 있습니다. 모두 같은 DB를 씁니다.
 
 ```
 나  > 내 서비스 소개해줘. 이름은 할 일 관리 앱이고 마감일 알림을 지원해
@@ -118,6 +118,7 @@ export BOARD_USER="<이름>"          # WSL(bash)
 | `board delete <글 번호> [--yes]` | 본인 글 삭제(확인을 물음) |
 | `board comment <글 번호> "<내용>"` | 댓글 달기 |
 | `board delete-comment <댓글 번호> [--yes]` | 본인 댓글 삭제 |
+| `board web [--port N] [--open]` | [로컬 웹 화면](#로컬-웹-화면) 띄우기 |
 
 - 명령 앞에 `--json`을 붙이면 JSON으로 출력합니다. 예: `board --json list`
 - 성공하면 종료 코드 0, 게시판 오류는 1(메시지는 stderr), 잘못된 인자는 2입니다.
@@ -133,6 +134,22 @@ export BOARD_USER="<이름>"          # WSL(bash)
 > board list --size 99
 오류: size는 1~50여야 합니다(현재 99). --size를 1~50 사이로 다시 조회하세요.
 ```
+
+## 로컬 웹 화면
+
+브라우저에서 목록, 검색, 상세 보기, 글쓰기, 수정, 삭제, 댓글을 합니다. 같은 DB와 같은 규칙을 씁니다.
+
+```powershell
+$env:BOARD_USER = "<이름>"     # 없으면 읽기 전용
+board web --open                # http://127.0.0.1:8765/ 를 브라우저로 엶
+board web --port 9000           # 포트 바꾸기
+```
+
+개발 폴더에서는 `uv run board web`으로 실행합니다. 끝내려면 Ctrl+C를 누릅니다.
+
+- **내 PC 전용:** 로그인이 없으므로 `127.0.0.1`에만 열립니다. 다른 기기에서는 접속할 수 없고, 열 수 있게 바꾸면 안 됩니다.
+- **보안:** 글과 댓글은 모두 HTML 이스케이프해서 출력합니다. 쓰기 요청은 CSRF 토큰과 Host 헤더를 검사하므로, 다른 사이트가 이 화면으로 몰래 글을 쓰거나 지우지 못합니다.
+- **새 의존성 없음:** 표준 라이브러리 `http.server`로 만들었습니다.
 
 ## 플러그인 없이 쓰기
 
@@ -151,7 +168,7 @@ claude mcp add --env BOARD_USER=<이름> --transport stdio board -- uv run --dir
 git clone https://github.com/hoya3/board.git
 cd board
 uv sync
-uv run pytest                        # 100개 테스트
+uv run pytest                        # 111개 테스트
 uv run board --help                  # CLI
 claude plugin validate . --strict    # 플러그인 manifest 검증
 claude --plugin-dir .                # 설치 없이 한 세션만 시험 (board_user 설정 불가 → 서버 미연결)
@@ -172,11 +189,13 @@ src/board/
     service.py       검증, 권한, 업무 규칙
   mcp_server.py      도구 정의와 한국어 오류 변환
   cli.py             CLI 명령과 출력 형식
+  web.py             로컬 웹 화면 (board web)
 tests/
   test_service.py    core 테스트
   test_mcp.py        Client(mcp) 메모리 내 테스트
   test_stdio.py      board-mcp를 stdio로 띄우는 통합 테스트
   test_cli.py        CLI 명령·출력·오류 테스트
+  test_web.py        웹 화면 흐름·이스케이프·CSRF 테스트
 docs/tools.md        도구 명세
 ```
 
@@ -190,7 +209,7 @@ docs/tools.md        도구 명세
 - `get_post`는 댓글을 최대 100개만 돌려주며 댓글 페이지 기능은 없습니다.
 - 검색은 `LIKE` 부분 일치입니다. 관련도 정렬 없이 최신순입니다.
 - 삭제 취소 도구는 없습니다.
-- 웹 화면, HTTP 서버, 로그인, 첨부파일, 좋아요는 없습니다.
+- 공유용 웹 서비스(배포), 로그인, 첨부파일, 좋아요는 없습니다. 웹 화면은 내 PC(127.0.0.1) 전용입니다.
 
 ## 라이선스
 
